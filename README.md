@@ -83,7 +83,7 @@ Settings are saved in `%LOCALAPPDATA%\FolderExplorer\impostazioni.txt`.
 | `uso.txt` | `count <TAB> last use (unix) <TAB> path` for each folder you opened |
 | `impostazioni.txt` | your options |
 
-- **Usage**: every 1.5 s the program reads the folders open in File Explorer windows and tabs (`IShellWindows`) and adds one when a new one appears.
+- **Usage**: every 1.5 s the program reads the folders open in File Explorer windows and tabs (`IShellWindows`) and adds one when a new one appears. Only folders inside the chosen drives and folders are recorded, and only after you press **Start** in the Welcome window. Everything stays on your PC; **Options → Clear history** empties `uso.txt`.
 - **Search**: folders are indexed by the first letter of their name; ranking is opens → last use → depth → path length.
 - **Graph**: Win32 window with per-pixel transparency (DWM) drawn with Direct2D/DirectWrite at about 60 fps.
 
@@ -188,7 +188,7 @@ Le impostazioni stanno in `%LOCALAPPDATA%\FolderExplorer\impostazioni.txt`.
 ## Come funziona
 
 - **Mappa**: un file per disco (`mappa_C.txt`, …) con tutte le cartelle, una per riga.
-- **Uso**: ogni 1,5 s il programma legge le cartelle aperte nelle finestre e schede di Esplora risorse (`IShellWindows`) e conta +1 quando ne compare una nuova (`uso.txt`).
+- **Uso**: ogni 1,5 s il programma legge le cartelle aperte nelle finestre e schede di Esplora risorse (`IShellWindows`) e conta +1 quando ne compare una nuova (`uso.txt`). Si ricordano solo le cartelle dentro i dischi e le cartelle scelti, e solo dopo aver premuto **Inizia** nel Benvenuto. Resta tutto sul PC; **Opzioni → Cancella la cronologia** svuota `uso.txt`.
 - **Ricerca**: cartelle indicizzate per iniziale del nome; ordine = aperture → ultimo uso → profondità → lunghezza del percorso.
 - **Grafica**: finestra Win32 con trasparenza per pixel (DWM), disegnata con Direct2D/DirectWrite a circa 60 fotogrammi al secondo.
 

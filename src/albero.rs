@@ -37,17 +37,44 @@ thread_local! {
     static OCCUPATO: Cell<bool> = const { Cell::new(false) };
 }
 
-/// Percorsi scelti in una stringa delle impostazioni ("*" = tutti i dischi).
+/// Separatore dei percorsi nelle impostazioni: "|" non può stare nel nome di una cartella di Windows.
+pub const SEPARATORE: char = '|';
+
+/// true per un percorso completo: "C:\..." oppure "\\server\cartella".
+pub fn assoluto(p: &str) -> bool {
+    let b = p.as_bytes();
+    let disco = b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && b[2] == b'\\';
+    let rete = p.len() > 2 && p.starts_with("\\\\") && !p[2..].starts_with('\\');
+    disco || rete
+}
+
+/// Percorsi scelti in una stringa delle impostazioni ("*" = tutti i dischi, altrimenti separati da "|").
+/// I percorsi non completi si scartano.
 pub fn radici(scelta: &str) -> Vec<String> {
     if scelta.trim() == "*" {
         return crate::sfondo::dischi();
     }
-    scelta
-        .split([';', ','])
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .map(|p| if p.len() == 1 { format!("{p}:\\") } else { p.to_string() }) // vecchio formato "C,D"
-        .collect()
+    scelta.split(SEPARATORE).map(str::trim).filter(|p| assoluto(p)).map(str::to_string).collect()
+}
+
+/// Scelta salvata dalle versioni 0.1.x (chiave "dischi"): "*", lettere "C,D" oppure percorsi separati da ";".
+/// Restituisce la scelta nel formato nuovo e true se qualche pezzo non era chiaro (da far riconfermare):
+/// i pezzi non chiari si scartano, così la scelta non si allarga mai.
+pub fn da_vecchio_formato(v: &str) -> (String, bool) {
+    let v = v.trim();
+    if v == "*" {
+        return ("*".into(), false);
+    }
+    let pezzi: Vec<&str> = v.split([',', ';']).map(str::trim).filter(|p| !p.is_empty()).collect();
+    // solo lettere di dischi (formato più vecchio): vale solo se tutto il valore è fatto così
+    if !pezzi.is_empty() && pezzi.iter().all(|p| p.len() == 1 && p.as_bytes()[0].is_ascii_alphabetic()) {
+        let dischi: Vec<String> = pezzi.iter().map(|p| format!("{}:\\", p.to_ascii_uppercase())).collect();
+        return (dischi.join(&SEPARATORE.to_string()), false);
+    }
+    // 0.1.x salvava i percorsi separati da ";" (che però può stare nel nome di una cartella)
+    let tutti: Vec<&str> = v.split(';').map(str::trim).filter(|p| !p.is_empty()).collect();
+    let buoni: Vec<&str> = tutti.iter().copied().filter(|p| assoluto(p)).collect();
+    (buoni.join(&SEPARATORE.to_string()), buoni.len() != tutti.len())
 }
 
 fn uguali(a: &str, b: &str) -> bool {
@@ -172,20 +199,19 @@ fn riempi(albero: HWND, voce: HTREEITEM) {
     if fatto {
         return;
     }
+    // cartella non leggibile adesso (es. NAS spento): resta da leggere, si riprova alla prossima apertura
+    let Ok(lettura) = std::fs::read_dir(&cartella) else { return };
     VOCI.with(|v| v.borrow_mut()[i].1 = true);
-    let mut nomi: Vec<String> = std::fs::read_dir(&cartella)
-        .map(|r| {
-            r.flatten()
-                .filter(|e| {
-                    e.metadata().is_ok_and(|m| {
-                        let a = m.file_attributes();
-                        m.is_dir() && a & (COLLEGAMENTO | SISTEMA) == 0
-                    })
-                })
-                .map(|e| e.file_name().to_string_lossy().into_owned())
-                .collect()
+    let mut nomi: Vec<String> = lettura
+        .flatten()
+        .filter(|e| {
+            e.metadata().is_ok_and(|m| {
+                let a = m.file_attributes();
+                m.is_dir() && a & (COLLEGAMENTO | SISTEMA) == 0
+            })
         })
-        .unwrap_or_default();
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
     nomi.sort_by_key(|n| n.to_lowercase());
     let icona = info("cartella", FILE_ATTRIBUTE_DIRECTORY.0, SHGFI_USEFILEATTRIBUTES).iIcon;
     let spunta = spuntata(albero, voce);
@@ -340,5 +366,36 @@ pub fn scelta(albero: HWND) -> String {
     for d in dischi {
         raccogli(albero, d, &mut out);
     }
-    out.join(";")
+    out.join(&SEPARATORE.to_string())
+}
+
+#[cfg(test)]
+mod prove {
+    use super::{SEPARATORE, da_vecchio_formato, radici};
+
+    #[test]
+    fn percorsi_con_virgola_e_punto_e_virgola() {
+        // un nome con "," o ";" resta un percorso solo, anche insieme a un'altra cartella
+        let a = r"C:\Progetti,2026";
+        let b = r"C:\Documenti;D";
+        assert_eq!(radici(a), vec![a]);
+        assert_eq!(radici(b), vec![b]);
+        assert_eq!(radici(&format!("{a}{SEPARATORE}{b}")), vec![a, b]);
+        assert!(radici("").is_empty());
+        // percorsi non completi scartati
+        assert_eq!(radici(&format!("2026{SEPARATORE}D{SEPARATORE}{a}")), vec![a]);
+        assert_eq!(radici(r"\\nas\foto"), vec![r"\\nas\foto"]);
+    }
+
+    #[test]
+    fn scelte_delle_versioni_vecchie() {
+        assert_eq!(da_vecchio_formato("*"), ("*".into(), false));
+        assert_eq!(da_vecchio_formato("C,D"), (r"C:\|D:\".into(), false));
+        assert_eq!(da_vecchio_formato(""), ("".into(), false));
+        assert_eq!(da_vecchio_formato(r"C:\Lavoro;\\nas\foto"), (r"C:\Lavoro|\\nas\foto".into(), false));
+        // la virgola dentro un nome resta
+        assert_eq!(da_vecchio_formato(r"C:\Progetti,2026"), (r"C:\Progetti,2026".into(), false));
+        // ";D" non diventa il disco D: si scarta e si chiede di riconfermare
+        assert_eq!(da_vecchio_formato(r"C:\Documenti;D"), (r"C:\Documenti".into(), true));
+    }
 }

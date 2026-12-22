@@ -83,7 +83,7 @@ fn crea() {
         let y_dischi = 312;
         let alto_dischi = 220;
         let y_fondo = y_dischi + alto_dischi + 20;
-        let (l, h) = ((660.0 * k) as i32, ((y_fondo + 100) as f32 * k) as i32);
+        let (l, h) = ((660.0 * k) as i32, ((y_fondo + 136) as f32 * k) as i32);
         let x = (GetSystemMetrics(SM_CXSCREEN) - l) / 2;
         let y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
         let Ok(f) = CreateWindowExW(
@@ -142,6 +142,17 @@ fn crea() {
         );
         crate::albero::crea(&w, (x1, y_dischi, 600, alto_dischi), ID_ALBERO, &scelta);
 
+        w.scritta(
+            t(
+                "Per mettere prima le cartelle più usate, Folder Explorer ricorda quali cartelle apri in Esplora \
+                 risorse, solo dentro i dischi e le cartelle scelti. Resta tutto su questo PC; la cronologia si \
+                 cancella dalle Opzioni. Con la X si esce senza salvare.",
+                "To show your most used folders first, Folder Explorer remembers which folders you open in File \
+                 Explorer, only inside the chosen drives and folders. Everything stays on this PC; the history can \
+                 be cleared in Options. The X quits without saving.",
+            ),
+            (x1, y_fondo - 4, 466, 88),
+        );
         w.controllo(w!("BUTTON"), t("Inizia", "Start"), BS_PUSHBUTTON | WS_TABSTOP.0, (504, y_fondo, 120, 34), ID_INIZIA);
 
         let _ = SetWindowPos(f, None, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_SHOWWINDOW);
@@ -162,7 +173,7 @@ fn ricorda(hwnd: HWND) {
     AVVIO.with(|a| a.set(spuntata(hwnd, ID_AVVIO)));
 }
 
-/// "Inizia" (o chiusura della finestra): salva e fa partire la mappatura.
+/// "Inizia": salva e fa partire la mappatura (la X invece annulla).
 fn inizia(hwnd: HWND) {
     ricorda(hwnd);
     let scelta = SCELTA.with(|s| s.borrow().clone());
@@ -226,8 +237,13 @@ unsafe extern "system" fn proc_benvenuto(hwnd: HWND, msg: u32, wparam: WPARAM, l
             }
             m if crate::vassoio::colori(m, wparam).is_some() => crate::vassoio::colori(m, wparam).unwrap_or_default(),
             WM_CLOSE => {
-                // chiudere con la X vale come "Inizia": senza mappa il programma non serve
-                inizia(hwnd);
+                // la X annulla: non salva niente. Al primo avvio chiude il programma
+                // (senza scelta dei dischi non serve e non deve ricordare niente).
+                let primo_avvio = !impostazioni::leggi().configurato;
+                let _ = DestroyWindow(hwnd);
+                if primo_avvio {
+                    crate::vassoio::chiudi_programma();
+                }
                 LRESULT(0)
             }
             crate::vassoio::MSG_REGISTRATO => {

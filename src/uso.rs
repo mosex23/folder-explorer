@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx};
@@ -21,6 +22,9 @@ fn variant_intero(i: i32) -> VARIANT {
     }
     v
 }
+
+/// true = svuotare la cronologia (pulsante nelle Opzioni)
+pub static CANCELLA: AtomicBool = AtomicBool::new(false);
 
 pub struct Voce {
     pub percorso: String,
@@ -125,9 +129,20 @@ pub fn osserva() -> windows::core::Result<()> {
     println!("Osservo Esplora risorse (Ctrl+C per uscire). Registro: {}", file_uso().display());
 
     loop {
+        // "Cancella la cronologia" nelle Opzioni
+        if CANCELLA.swap(false, Ordering::SeqCst) {
+            registro.clear();
+            salva(&registro);
+        }
         let ora: HashSet<String> = cartelle_aperte(&sw).into_iter().collect();
         let mut cambiato = false;
-        for p in ora.difference(&prima) {
+        let nuove: Vec<&String> = ora.difference(&prima).collect();
+        // si ricordano solo le cartelle dentro i dischi e le cartelle scelti
+        let selezione = if nuove.is_empty() { None } else { Some(crate::cerca::Selezione::attuale()) };
+        for p in nuove {
+            if !selezione.as_ref().is_some_and(|s| s.contiene(&p.to_lowercase())) {
+                continue;
+            }
             let voce = registro.entry(p.to_lowercase()).or_insert(Voce {
                 percorso: p.clone(),
                 conteggio: 0,

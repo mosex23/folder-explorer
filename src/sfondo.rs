@@ -16,8 +16,10 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::WindowsProgramming::{DRIVE_FIXED, DRIVE_REMOTE};
 use windows::core::{HSTRING, w};
 
-/// true = c'è una mappa nuova: l'indice va ricaricato
+/// true = c'è una mappa nuova (o un'altra scelta dei dischi): l'indice va rifatto
 pub static MAPPE_NUOVE: AtomicBool = AtomicBool::new(false);
+/// indice rifatto in sottofondo, pronto da prendere alla prossima lettera
+pub static INDICE_NUOVO: Mutex<Option<crate::cerca::Indice>> = Mutex::new(None);
 /// true = rifare subito la mappa dei dischi scelti (pulsante nelle Opzioni, fine del Benvenuto)
 pub static RIFAI_MAPPA: AtomicBool = AtomicBool::new(false);
 /// true = è cambiata la scelta dei dischi: leggere subito quelli senza mappa
@@ -71,15 +73,32 @@ fn da_rifare(radice: &str) -> bool {
 
 pub fn avvia() {
     // exe spostato: "Avvia con Windows" punta di nuovo al posto giusto
-    if avvio_automatico() {
+    // (solo a programma configurato: al primo avvio non si scrive niente finché non si conferma)
+    if crate::impostazioni::leggi().configurato && avvio_automatico() {
         imposta_avvio_automatico(true);
     }
     std::thread::spawn(|| {
+        // la cronologia delle cartelle aperte parte solo dopo la conferma nel Benvenuto
+        while !crate::impostazioni::leggi().configurato {
+            std::thread::sleep(Duration::from_secs(1));
+        }
         // se Esplora risorse non risponde, riprova più tardi
         loop {
             // anche se qualcosa va storto (errore o panic) il conteggio riparte
             let _ = std::panic::catch_unwind(crate::uso::osserva);
             std::thread::sleep(Duration::from_secs(30));
+        }
+    });
+    // rifà l'indice qui e non quando si preme una lettera: con mappe grandi ci vuole un attimo
+    std::thread::spawn(|| {
+        loop {
+            if MAPPE_NUOVE.swap(false, Ordering::SeqCst) {
+                let indice = crate::cerca::carica(&crate::uso::carica());
+                if let Ok(mut x) = INDICE_NUOVO.lock() {
+                    *x = Some(indice);
+                }
+            }
+            std::thread::sleep(Duration::from_millis(300));
         }
     });
     std::thread::spawn(|| {

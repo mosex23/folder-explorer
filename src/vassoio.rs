@@ -20,7 +20,7 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
     DestroyIcon, GetCursorPos, GetDlgItem, KillTimer, SetTimer, WM_TIMER, IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, SM_CXSMICON, SM_CYSMICON, GetSystemMetrics, GetWindowTextW, HICON, HMENU, ICONINFO, IDC_ARROW, LoadCursorW,
-    MB_ICONINFORMATION, MB_OK, MF_SEPARATOR, MF_STRING, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
+    IDYES, MB_ICONINFORMATION, MB_ICONQUESTION, MB_OK, MB_YESNO, MF_SEPARATOR, MF_STRING, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SendMessageW, SetForegroundWindow, SetMenuDefaultItem, SetWindowPos, SetWindowTextW, ShowWindow, TPM_RETURNCMD,
     TPM_RIGHTBUTTON, TrackPopupMenu, WINDOW_EX_STYLE, WINDOW_STYLE, WM_APP, WM_CLOSE, WM_COMMAND, WM_CTLCOLORSTATIC,
@@ -41,6 +41,8 @@ const MSG_RIAPRI: u32 = WM_APP + 11;
 const MSG_MAPPA: u32 = WM_APP + 12;
 /// dal thread della mappatura: lettura dei dischi iniziata (wparam 1) o finita (0)
 const MSG_AVANZA: u32 = WM_APP + 13;
+/// chiude il programma (Benvenuto annullato al primo avvio)
+const MSG_ESCI: u32 = WM_APP + 14;
 const TIMER_AVANZA: usize = 7;
 
 /// finestra dell'icona, per i messaggi che arrivano da altri thread
@@ -71,6 +73,7 @@ const ID_RIFAI: i32 = 118;
 const ID_BENVENUTO: i32 = 119;
 const ID_ALBERO: i32 = 120;
 const ID_REGISTRA: i32 = 121;
+const ID_CRONOLOGIA: i32 = 122;
 /// dal gancio della tastiera: combinazione registrata (wparam)
 pub(crate) const MSG_REGISTRATO: u32 = WM_APP + 30;
 
@@ -389,6 +392,18 @@ pub fn mappa_pronta(cartelle: usize) {
     }
 }
 
+/// Chiude Folder Explorer (da qualsiasi finestra).
+pub fn chiudi_programma() {
+    let v = VASSOIO_GLOBALE.load(Ordering::SeqCst);
+    unsafe {
+        if v != 0 {
+            let _ = PostMessageW(Some(hwnd_da(v)), MSG_ESCI, WPARAM(0), LPARAM(0));
+        } else {
+            PostQuitMessage(0);
+        }
+    }
+}
+
 fn togli_icona(hwnd: HWND) {
     unsafe {
         let _ = Shell_NotifyIconW(NIM_DELETE, &dati_icona(hwnd));
@@ -485,6 +500,11 @@ unsafe extern "system" fn proc_vassoio(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                 format!("{n} cartelle trovate. Tieni premuto {tasto} e premi una lettera.")
             },
         );
+        return LRESULT(0);
+    }
+    if msg == MSG_ESCI {
+        togli_icona(hwnd);
+        unsafe { PostQuitMessage(0) };
         return LRESULT(0);
     }
     if msg == MSG_AVANZA {
@@ -953,10 +973,17 @@ fn apri_opzioni() {
         );
         w.scritta(
             t(
-                "Le modifiche valgono subito e restano salvate: si vedono alla prossima apertura della mappa.",
-                "Changes apply at once and are saved: you will see them next time you open the map.",
+                "Le modifiche valgono subito e restano salvate.",
+                "Changes apply at once and are saved.",
             ),
-            (x1, 492 + y0, 640, 20),
+            (x1, 492 + y0, 440, 20),
+        );
+        w.controllo(
+            w!("BUTTON"),
+            t("Cancella la cronologia", "Clear history"),
+            BS_PUSHBUTTON | WS_TABSTOP.0,
+            (480, 486 + y0, 200, 32),
+            ID_CRONOLOGIA,
         );
         w.controllo(w!("BUTTON"), t("Chiudi", "Close"), BS_PUSHBUTTON | WS_TABSTOP.0, (690, 486 + y0, 100, 32), ID_CHIUDI);
 
@@ -1047,6 +1074,15 @@ unsafe extern "system" fn proc_opzioni(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                             t("Sto rifacendo la mappa", "Rebuilding the map"),
                             t("Avviso quando ho finito.", "I will tell you when it is done."),
                         );
+                    }
+                    ID_CRONOLOGIA => {
+                        let domanda = t(
+                            "Cancello la cronologia delle cartelle aperte? Le mappe dei dischi restano.",
+                            "Clear the history of opened folders? The drive maps are kept.",
+                        );
+                        if MessageBoxW(Some(hwnd), &HSTRING::from(domanda), w!("Folder Explorer"), MB_YESNO | MB_ICONQUESTION) == IDYES {
+                            crate::uso::CANCELLA.store(true, std::sync::atomic::Ordering::SeqCst);
+                        }
                     }
                     ID_BENVENUTO => {
                         let _ = DestroyWindow(hwnd);

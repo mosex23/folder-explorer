@@ -33,7 +33,7 @@ pub struct Impostazioni {
     pub chiudi_dopo: bool,
     /// cartelle da non mostrare: pezzi di percorso separati da ";"
     pub escludi: String,
-    /// dischi e cartelle da mappare: percorsi separati da ";", "*" = tutti i dischi
+    /// dischi e cartelle da mappare: percorsi separati da "|", "*" = tutti i dischi
     pub dischi: String,
     /// false = primo avvio: si apre la finestra di Benvenuto
     pub configurato: bool,
@@ -85,9 +85,18 @@ fn si(v: &str) -> bool {
 }
 
 fn carica() -> Impostazioni {
+    match fs::read_to_string(file()) {
+        Ok(testo) => da_testo(&testo),
+        Err(_) => Impostazioni::default(),
+    }
+}
+
+/// Legge il file delle impostazioni. È "configurato" solo se il file dice "configurato=si"
+/// e contiene la scelta dei dischi: un file vuoto, troncato o con una scelta poco chiara
+/// riapre il Benvenuto e intanto non si legge nessun disco.
+pub fn da_testo(testo: &str) -> Impostazioni {
     let mut i = Impostazioni::default();
-    let Ok(testo) = fs::read_to_string(file()) else { return i };
-    i.configurato = true; // il file c'è: non è il primo avvio
+    let (mut confermato, mut nuova, mut vecchia, mut dubbia) = (false, None, None, false);
     for riga in testo.lines() {
         let Some((k, v)) = riga.split_once('=') else { continue };
         let n = |predefinito: u32| v.trim().parse().unwrap_or(predefinito);
@@ -110,42 +119,133 @@ fn carica() -> Impostazioni {
             "per_clic" => i.per_clic = (n(20) as usize).clamp(5, 200),
             "chiudi_dopo" => i.chiudi_dopo = si(v),
             "escludi" => i.escludi = v.trim().to_string(),
-            "dischi" => i.dischi = v.trim().to_string(),
-            "configurato" => i.configurato = si(v),
+            // formato attuale: "*" o percorsi separati da "|"
+            "radici" => nuova = Some(v.trim().to_string()),
+            // formato delle versioni 0.1.x
+            "dischi" => {
+                let (s, d) = crate::albero::da_vecchio_formato(v);
+                vecchia = Some(s);
+                dubbia = d;
+            }
+            "configurato" => confermato = si(v),
             _ => {}
         }
     }
+    let scelta = match (nuova, vecchia) {
+        (Some(s), _) => Some(s),
+        (None, Some(s)) => Some(s),
+        _ => {
+            dubbia = false;
+            None
+        }
+    };
+    if let Some(s) = &scelta {
+        i.dischi.clone_from(s);
+    }
+    i.configurato = confermato && scelta.is_some() && !dubbia;
     i
+}
+
+/// Il testo del file delle impostazioni.
+pub fn in_testo(a: &Impostazioni) -> String {
+    let sn = |b: bool| if b { "si" } else { "no" };
+    format!(
+        "tema={}\ntrasparenza={}\nacrilico={}\ntasto={}\nlingua={}\nscala={}\ngalleggia={}\nanimazione={}\nvelocita={}\nintorno={}\nper_clic={}\nchiudi_dopo={}\nescludi={}\nradici={}\nconfigurato={}\n",
+        a.tema,
+        a.trasparenza,
+        sn(a.acrilico),
+        a.tasto,
+        if a.inglese { "en" } else { "it" },
+        a.scala,
+        sn(a.galleggia),
+        a.animazione,
+        a.velocita,
+        a.intorno,
+        a.per_clic,
+        sn(a.chiudi_dopo),
+        a.escludi,
+        a.dischi,
+        sn(a.configurato)
+    )
+}
+
+/// Scrive su un file temporaneo nella stessa cartella e poi lo mette al posto del vecchio:
+/// se qualcosa va storto resta il file di prima, intero.
+pub fn scrivi_sicuro(file: &std::path::Path, testo: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let tmp = file.with_extension("tmp");
+    {
+        let mut f = fs::File::create(&tmp)?;
+        f.write_all(testo.as_bytes())?;
+        f.sync_all()?;
+    }
+    fs::rename(&tmp, file)
 }
 
 pub fn leggi() -> Impostazioni {
     ATTUALI.lock().unwrap().clone()
 }
 
-/// Cambia le impostazioni e le salva subito.
-pub fn cambia(f: impl FnOnce(&mut Impostazioni)) {
-    {
+/// Cambia le impostazioni e le salva subito. Se il salvataggio non riesce lo dice con un avviso.
+pub fn cambia(f: impl FnOnce(&mut Impostazioni)) -> bool {
+    let esito = {
         let mut a = ATTUALI.lock().unwrap();
         f(&mut a);
-        let sn = |b: bool| if b { "si" } else { "no" };
-        let testo = format!(
-            "tema={}\ntrasparenza={}\nacrilico={}\ntasto={}\nlingua={}\nscala={}\ngalleggia={}\nanimazione={}\nvelocita={}\nintorno={}\nper_clic={}\nchiudi_dopo={}\nescludi={}\ndischi={}\nconfigurato={}\n",
-            a.tema,
-            a.trasparenza,
-            sn(a.acrilico),
-            a.tasto,
-            if a.inglese { "en" } else { "it" },
-            a.scala,
-            sn(a.galleggia),
-            a.animazione,
-            a.velocita,
-            a.intorno,
-            a.per_clic,
-            sn(a.chiudi_dopo),
-            a.escludi,
-            a.dischi,
-            sn(a.configurato)
+        scrivi_sicuro(&file(), &in_testo(&a))
+    };
+    if let Err(e) = &esito {
+        crate::vassoio::fumetto(
+            crate::testi::t("Impostazioni non salvate", "Settings not saved"),
+            &format!("{}: {e}", file().display()),
         );
-        let _ = fs::write(file(), testo);
+    }
+    esito.is_ok()
+}
+
+#[cfg(test)]
+mod prove {
+    use super::{Impostazioni, da_testo, in_testo, scrivi_sicuro};
+
+    #[test]
+    fn file_vuoti_o_troncati_non_attivano_i_dischi() {
+        assert!(!da_testo("").configurato);
+        assert!(!da_testo("tema=1\ntrasparenza=10\n").configurato); // troncato prima della scelta
+        assert!(!da_testo("tema=1\nradici=*\n").configurato); // manca configurato=si
+        assert!(!da_testo("dischi=C:\\Documenti;D\nconfigurato=si\n").configurato); // scelta poco chiara
+        // scelta vuota ma valida: configurato, nessun disco
+        let vuota = da_testo("radici=\nconfigurato=si\n");
+        assert!(vuota.configurato);
+        assert!(vuota.radici().is_empty());
+    }
+
+    #[test]
+    fn versioni_vecchie_e_andata_ritorno() {
+        let vecchia = da_testo("dischi=C,D\nconfigurato=si\n");
+        assert!(vecchia.configurato);
+        assert_eq!(vecchia.radici(), vec![r"C:\", r"D:\"]);
+
+        let mut i = Impostazioni::default();
+        i.dischi = r"C:\Progetti,2026|C:\Documenti;D".into();
+        i.configurato = true;
+        let riletto = da_testo(&in_testo(&i));
+        assert!(riletto.configurato);
+        assert_eq!(riletto.radici(), vec![r"C:\Progetti,2026", r"C:\Documenti;D"]);
+    }
+
+    #[test]
+    fn salvataggio_fallito_lascia_il_file_di_prima() {
+        let d = std::env::temp_dir().join(format!("fe_prova_imp_{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("impostazioni.txt");
+        std::fs::write(&f, "buono").unwrap();
+        // il temporaneo non si può creare (c'è una cartella con quel nome): errore, file intatto
+        std::fs::create_dir_all(f.with_extension("tmp")).unwrap();
+        assert!(scrivi_sicuro(&f, "nuovo").is_err());
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "buono");
+        std::fs::remove_dir(f.with_extension("tmp")).unwrap();
+        scrivi_sicuro(&f, "nuovo").unwrap();
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "nuovo");
+        std::fs::remove_file(&f).unwrap();
+        std::fs::remove_dir(&d).unwrap();
     }
 }

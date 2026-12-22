@@ -62,6 +62,51 @@ use crate::uso::{self, Registro};
 
 const MSG_LETTERA: u32 = WM_APP + 1;
 const MSG_RILASCIO: u32 = WM_APP + 2;
+/// sottocartelle lette in sottofondo (wparam = numero della richiesta)
+const MSG_FIGLI: u32 = WM_APP + 3;
+
+// ---------- lettura delle sottocartelle in sottofondo ----------
+// Un NAS lento non deve bloccare la mappa: le cartelle si leggono in 4 thread
+// e la risposta arriva con MSG_FIGLI; quelle arrivate tardi (nodo chiuso, altra lettera) si buttano.
+
+/// richieste da leggere: (numero, finestra, cartella)
+type Lavoro = (u64, isize, String);
+static CODA_FIGLI: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Lavoro>>> = std::sync::OnceLock::new();
+/// risposte pronte: numero della richiesta -> sottocartelle (None = cartella non leggibile)
+static RISPOSTE: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<u64, Option<Vec<String>>>>> =
+    std::sync::LazyLock::new(Default::default);
+
+fn chiedi_figli(numero: u64, hwnd: HWND, cartella: String) {
+    let coda = CODA_FIGLI.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Lavoro>();
+        let rx = std::sync::Arc::new(std::sync::Mutex::new(rx));
+        for _ in 0..4 {
+            let rx = rx.clone();
+            std::thread::spawn(move || {
+                loop {
+                    let Ok((numero, finestra, cartella)) = rx.lock().unwrap().recv() else { return };
+                    let figli = leggi_figli(&cartella);
+                    RISPOSTE.lock().unwrap().insert(numero, figli);
+                    unsafe {
+                        let _ = PostMessageW(Some(HWND(finestra as *mut _)), MSG_FIGLI, WPARAM(numero as usize), LPARAM(0));
+                    }
+                }
+            });
+        }
+        std::sync::Mutex::new(tx)
+    });
+    let _ = coda.lock().unwrap().send((numero, hwnd.0 as isize, cartella));
+}
+
+/// Una lettura di sottocartelle in corso, con quello che serve per mostrarle quando arriva.
+struct Attesa {
+    padre: u32,
+    percorso: String,
+    salta: usize,
+    da: Option<(f32, f32)>,
+    /// per cambio di lettera o chiusura della mappa: le risposte di prima si buttano
+    giro: u64,
+}
 const TIMER: usize = 1;
 
 /// Tipi di animazione con cui compaiono le cartelle (italiano, inglese)
@@ -166,6 +211,13 @@ struct Stato {
     avviso: Option<(String, Instant)>,
     /// nodo aperto o chiuso dall'ultimo clic (un doppio clic lo rimette com'era)
     ultimo_clic: Option<u32>,
+    /// letture di sottocartelle in corso (numero della richiesta -> chi le aspetta)
+    attese: std::collections::HashMap<u64, Attesa>,
+    /// ultima richiesta di ogni nodo: le risposte più vecchie si buttano
+    ultima_richiesta: std::collections::HashMap<u32, u64>,
+    prossima_richiesta: u64,
+    /// cresce a ogni lettera e a ogni chiusura della mappa
+    giro: u64,
     l: f32,
     h: f32,
     s: f32,
@@ -222,18 +274,20 @@ fn etichetta(p: &str) -> String {
 }
 
 /// Sottocartelle (solo cartelle vere, niente link), più usate prima, poi in ordine di nome.
-fn leggi_figli(p: &str, registro: &Registro) -> Vec<String> {
-    let mut v: Vec<String> = match std::fs::read_dir(p) {
-        Ok(voci) => voci
-            .flatten()
+/// (None se la cartella non si legge, es. NAS spento). L'ordine per uso si fa dopo, con `ordina_figli`.
+fn leggi_figli(p: &str) -> Option<Vec<String>> {
+    let voci = std::fs::read_dir(p).ok()?;
+    Some(
+        voci.flatten()
             .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
             .map(|e| e.path().to_string_lossy().into_owned())
             .collect(),
-        Err(_) => Vec::new(),
-    };
+    )
+}
+
+fn ordina_figli(v: &mut [String], registro: &Registro) {
     let uso = |x: &String| registro.get(&x.to_lowercase()).map(|v| v.conteggio).unwrap_or(0);
     v.sort_by(|a, b| uso(b).cmp(&uso(a)).then_with(|| a.to_lowercase().cmp(&b.to_lowercase())));
-    v
 }
 
 /// Genitori dal genitore diretto fino alla radice.
@@ -330,6 +384,8 @@ impl Stato {
         }
         self.g = None;
         self.sopra = None;
+        self.giro += 1; // le letture ancora in corso non servono più
+        self.attese.clear();
     }
 
     fn visibile(&self) -> bool {
@@ -405,6 +461,9 @@ impl Stato {
 
     fn cerca_lettera(&mut self, l: char) {
         self.lettera = l;
+        self.giro += 1; // le sottocartelle ancora in lettura per la lettera di prima si buttano
+        self.attese.clear();
+        self.ultima_richiesta.clear();
         self.nodi.clear();
         self.legami.clear();
         self.sopra = None;
@@ -469,12 +528,52 @@ impl Stato {
         }
     }
 
+    /// Chiede le sottocartelle in sottofondo; quando arrivano escono dal nodo (`figli_arrivati`).
     fn fai_uscire(&mut self, padre: u32, percorso: &str, salta: usize, da: Option<(f32, f32)>) {
+        self.prossima_richiesta += 1;
+        let numero = self.prossima_richiesta;
+        self.ultima_richiesta.insert(padre, numero);
+        self.attese.insert(numero, Attesa { padre, percorso: percorso.to_string(), salta, da, giro: self.giro });
+        chiedi_figli(numero, self.hwnd, percorso.to_string());
+    }
+
+    /// Risposta di una lettura in sottofondo: la mostra solo se serve ancora.
+    fn figli_arrivati(&mut self, numero: u64) {
+        let figli = RISPOSTE.lock().unwrap().remove(&numero);
+        let Some(a) = self.attese.remove(&numero) else { return };
+        let Some(figli) = figli else { return };
+        let ancora = a.giro == self.giro
+            && self.ultima_richiesta.get(&a.padre) == Some(&numero)
+            && self.nodo(a.padre).is_some_and(|n| n.morte.is_none() && (n.espanso || a.da.is_some()));
+        if !ancora {
+            return;
+        }
+        let Some(mut figli) = figli else {
+            let motivo = if cerca::ancora_li(&a.percorso) {
+                t("non raggiungibile adesso", "not reachable right now")
+            } else {
+                t("non c'è più (spostata o cancellata)", "no longer exists (moved or deleted)")
+            };
+            self.avviso = Some((format!("{}: {motivo}", etichetta(&a.percorso)), Instant::now()));
+            if let Some(n) = self.nodo_mut(a.padre) {
+                n.espanso = false; // così un altro clic riprova
+            }
+            // il ramo è già tornato chiuso: un doppio clic non deve riaprirlo
+            if self.ultimo_clic == Some(a.padre) {
+                self.ultimo_clic = None;
+            }
+            return;
+        };
+        ordina_figli(&mut figli, &self.registro);
+        self.mostra_figli(a.padre, &a.percorso, figli, a.salta, a.da);
+    }
+
+    fn mostra_figli(&mut self, padre: u32, percorso: &str, figli: Vec<String>, salta: usize, da: Option<(f32, f32)>) {
         let Some(pn) = self.nodo(padre) else { return };
         let (px, py) = da.unwrap_or((pn.x, pn.y));
         let col = pn.colore;
         let esclusi = self.imp.esclusi();
-        let figli: Vec<String> = leggi_figli(percorso, &self.registro)
+        let figli: Vec<String> = figli
             .into_iter()
             .filter(|f| !esclusi.iter().any(|e| f.to_lowercase().contains(e.as_str())))
             .collect();
@@ -725,8 +824,25 @@ impl Stato {
         if n.tipo == Tipo::Altri {
             return;
         }
-        unsafe {
-            ShellExecuteW(None, w!("open"), &HSTRING::from(n.percorso.as_str()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+        let percorso = n.percorso.clone();
+        // cartella sparita dopo l'ultima mappa (su un disco locale): lo dice e la mappa resta aperta
+        if !cerca::ancora_li(&percorso) {
+            self.avviso = Some((
+                format!("{}: {}", etichetta(&percorso), t("non c'è più (spostata o cancellata)", "no longer exists (moved or deleted)")),
+                Instant::now(),
+            ));
+            return;
+        }
+        // ShellExecute riesce solo se restituisce un valore maggiore di 32
+        let esito = unsafe {
+            ShellExecuteW(None, w!("open"), &HSTRING::from(percorso.as_str()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL)
+        };
+        if esito.0 as isize <= 32 {
+            self.avviso = Some((
+                format!("{}: {}", etichetta(&percorso), t("non si apre (disco di rete spento?)", "cannot be opened (network drive off?)")),
+                Instant::now(),
+            ));
+            return;
         }
         if self.imp.chiudi_dopo {
             self.nascondi();
@@ -1003,13 +1119,21 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             MSG_LETTERA => {
                 let l = char::from_u32(wparam.0 as u32).unwrap_or('?');
                 st.registro = uso::carica(); // aperture aggiornate dal registro d'uso
-                if crate::sfondo::MAPPE_NUOVE.swap(false, std::sync::atomic::Ordering::SeqCst) {
-                    st.indice = cerca::carica(&st.registro);
+                // indice rifatto in sottofondo dopo una mappa nuova (qui non si aspetta mai)
+                if let Some(nuovo) = crate::sfondo::INDICE_NUOVO.lock().ok().and_then(|mut i| i.take()) {
+                    st.indice = nuovo;
                 }
+                // cartelle aperte da poco, non ancora nelle mappe
+                st.indice.aggiungi_registro(&st.registro);
                 if !st.visibile() {
                     st.mostra();
                 }
                 st.cerca_lettera(l);
+                ridisegna(hwnd);
+                Some(LRESULT(0))
+            }
+            MSG_FIGLI => {
+                st.figli_arrivati(wparam.0 as u64);
                 ridisegna(hwnd);
                 Some(LRESULT(0))
             }
@@ -1169,6 +1293,10 @@ pub fn avvia() -> windows::core::Result<()> {
                 imp: impostazioni::leggi(),
                 avviso: None,
                 ultimo_clic: None,
+                attese: Default::default(),
+                ultima_richiesta: Default::default(),
+                prossima_richiesta: 0,
+                giro: 0,
                 l: 0.0,
                 h: 0.0,
                 s: 1.0,

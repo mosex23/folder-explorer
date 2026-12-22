@@ -3,13 +3,42 @@
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::fs;
 
 use crate::uso::Registro;
 
 pub struct Indice {
     cartelle: Vec<String>,
+    /// le stesse in minuscolo, per non metterne una due volte
+    note: HashSet<String>,
     per_lettera: HashMap<char, Vec<u32>>,
+    /// la scelta dei dischi con cui è stato fatto
+    selezione: Selezione,
+}
+
+/// Dischi e cartelle scelti nelle impostazioni, pronti per i confronti.
+#[derive(Clone)]
+pub struct Selezione {
+    /// radici in minuscolo, senza "\" finale
+    radici: Vec<String>,
+    /// "*" = tutti i dischi: valgono anche le cartelle di rete aperte con \\server\...
+    tutti: bool,
+}
+
+impl Selezione {
+    pub fn attuale() -> Selezione {
+        let imp = crate::impostazioni::leggi();
+        Selezione {
+            radici: imp.radici().iter().map(|r| r.trim_end_matches('\\').to_lowercase()).collect(),
+            tutti: imp.dischi.trim() == "*",
+        }
+    }
+
+    /// true se il percorso (in minuscolo) sta dentro i dischi e le cartelle scelti.
+    pub fn contiene(&self, chiave: &str) -> bool {
+        let chiave = chiave.trim_end_matches('\\');
+        let dentro = self.radici.iter().any(|r| chiave == r || chiave.starts_with(&format!("{r}\\")));
+        dentro || (self.tutti && chiave.starts_with("\\\\"))
+    }
 }
 
 /// Nome della cartella (ultimo pezzo del percorso).
@@ -29,47 +58,32 @@ fn su_disco_locale(p: &str) -> bool {
     unsafe { GetDriveTypeW(&windows::core::HSTRING::from(radice)) == DRIVE_FIXED }
 }
 
+/// false solo se la cartella è su un disco fisso e non c'è più (cancellata o rinominata).
+/// Sui dischi di rete non si controlla: con un NAS lento bloccherebbe la mappa.
+pub fn ancora_li(p: &str) -> bool {
+    !su_disco_locale(p) || std::path::Path::new(p).is_dir()
+}
+
 fn profondita(p: &str) -> usize {
     p.trim_end_matches('\\').matches('\\').count()
 }
 
-/// Carica tutte le mappe (mappa_*.txt) più le cartelle del registro d'uso non ancora mappate.
+/// Carica le mappe dei dischi e delle cartelle scelti, più le cartelle del registro d'uso non ancora mappate.
 pub fn carica(registro: &Registro) -> Indice {
-    let mut cartelle = Vec::new();
-    // solo le mappe dei dischi e delle cartelle scelti nelle impostazioni
+    let mut indice = Indice {
+        cartelle: Vec::new(),
+        note: HashSet::new(),
+        per_lettera: HashMap::new(),
+        selezione: Selezione::attuale(),
+    };
     for radice in crate::impostazioni::leggi().radici() {
-        if let Ok(t) = fs::read_to_string(crate::scan::file_mappa(&radice)) {
-            cartelle.extend(t.lines().map(str::to_string));
+        // una mappa che non è di questa radice (o non c'è) si salta
+        for c in crate::scan::leggi_mappa(&radice).unwrap_or_default() {
+            indice.metti(c);
         }
     }
-    // cartelle aperte ma non ancora nelle mappe (es. create oggi): solo dentro i dischi
-    // e le cartelle scelti, e su un disco locale solo se esistono ancora
-    let imp = crate::impostazioni::leggi();
-    let tutti = imp.dischi.trim() == "*";
-    let radici: Vec<String> = imp.radici().iter().map(|r| r.trim_end_matches('\\').to_lowercase()).collect();
-    let note: HashSet<String> = cartelle.iter().map(|c| c.to_lowercase()).collect();
-    for (chiave, voce) in registro {
-        if note.contains(chiave) {
-            continue;
-        }
-        let dentro = radici.iter().any(|r| chiave == r || chiave.starts_with(&format!("{r}\\")));
-        let di_rete = chiave.starts_with("\\\\");
-        if !(dentro || (tutti && di_rete)) {
-            continue;
-        }
-        if su_disco_locale(chiave) && !std::path::Path::new(&voce.percorso).exists() {
-            continue; // cancellata o rinominata
-        }
-        cartelle.push(voce.percorso.clone());
-    }
-
-    let mut per_lettera: HashMap<char, Vec<u32>> = HashMap::new();
-    for (i, c) in cartelle.iter().enumerate() {
-        if let Some(l) = iniziale(c) {
-            per_lettera.entry(l).or_default().push(i as u32);
-        }
-    }
-    Indice { cartelle, per_lettera }
+    indice.aggiungi_registro(registro);
+    indice
 }
 
 impl Indice {
@@ -77,8 +91,35 @@ impl Indice {
         self.cartelle.len()
     }
 
+    /// Aggiunge una cartella, se non c'è già (anche quando due radici scelte si sovrappongono).
+    fn metti(&mut self, c: String) {
+        if !self.note.insert(c.to_lowercase()) {
+            return;
+        }
+        if let Some(l) = iniziale(&c) {
+            self.per_lettera.entry(l).or_default().push(self.cartelle.len() as u32);
+        }
+        self.cartelle.push(c);
+    }
+
+    /// Cartelle aperte ma non ancora nelle mappe (es. create oggi): solo dentro i dischi e le
+    /// cartelle scelti, e su un disco locale solo se esistono ancora. Si chiama anche a ogni lettera,
+    /// così una cartella nuova si trova subito, senza aspettare la mappa del giorno dopo.
+    pub fn aggiungi_registro(&mut self, registro: &Registro) {
+        let nuove: Vec<String> = registro
+            .iter()
+            .filter(|(chiave, _)| !self.note.contains(*chiave) && self.selezione.contiene(chiave))
+            .filter(|(_, voce)| ancora_li(&voce.percorso))
+            .map(|(_, voce)| voce.percorso.clone())
+            .collect();
+        for c in nuove {
+            self.metti(c);
+        }
+    }
+
     /// Le `n` cartelle migliori con quella iniziale: la prima è quella da mettere al centro.
-    /// `esclusi`: pezzi di percorso in minuscolo da saltare.
+    /// `esclusi`: pezzi di percorso in minuscolo da saltare. Le cartelle sparite da un disco
+    /// locale dopo l'ultima mappa si saltano.
     pub fn cerca<'a>(&'a self, registro: &Registro, lettera: char, n: usize, esclusi: &[String]) -> Vec<(&'a str, u64)> {
         let l = lettera.to_lowercase().next().unwrap_or(lettera);
         let Some(idx) = self.per_lettera.get(&l) else { return Vec::new() };
@@ -97,7 +138,39 @@ impl Indice {
             .collect();
 
         candidati.sort_by_key(|&(p, c, u)| (Reverse(c), Reverse(u), profondita(p), p.len()));
-        candidati.truncate(n);
-        candidati.into_iter().map(|(p, c, _)| (p, c)).collect()
+        candidati.into_iter().filter(|(p, _, _)| ancora_li(p)).take(n).map(|(p, c, _)| (p, c)).collect()
+    }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::Selezione;
+
+    #[test]
+    fn dentro_la_selezione() {
+        let s = Selezione { radici: vec![r"c:\lavoro".into(), r"d:".into()], tutti: false };
+        assert!(s.contiene(r"c:\lavoro"));
+        assert!(s.contiene(r"c:\lavoro\a"));
+        assert!(!s.contiene(r"c:\lavoro2"));
+        assert!(s.contiene(r"d:\"));
+        assert!(s.contiene(r"d:\x"));
+        assert!(!s.contiene(r"\\nas\foto"));
+        let tutti = Selezione { radici: vec![], tutti: true };
+        assert!(tutti.contiene(r"\\nas\foto"));
+    }
+}
+
+#[cfg(test)]
+mod prove_cartelle_sparite {
+    #[test]
+    fn cartella_rinominata_non_si_propone() {
+        let base = std::env::temp_dir().join(format!("fe_prova_cerca_{}", std::process::id()));
+        let zeta = base.join("Zeta");
+        std::fs::create_dir_all(&zeta).unwrap();
+        let p = zeta.to_string_lossy().into_owned();
+        assert!(super::ancora_li(&p));
+        std::fs::rename(&zeta, base.join("Beta")).unwrap();
+        assert!(!super::ancora_li(&p));
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }
