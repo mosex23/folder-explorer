@@ -1,0 +1,52 @@
+# Builds folder_explorer.exe and publishes it as a GitHub Release
+# every time a version tag (v1.2.3) is pushed.
+#   git tag v0.1.1 && git push origin v0.1.1
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Check that the tag matches Cargo.toml
+        shell: bash
+        run: |
+          versione=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
+          if [ "v$versione" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME but Cargo.toml says $versione"; exit 1
+          fi
+
+      - name: Test
+        run: cargo test --release --locked
+
+      - name: Build
+        run: cargo build --release --locked
+
+      - name: Publish release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          exe=target/release/folder_explorer.exe
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$exe" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$exe" \
+              --title "Folder Explorer ${GITHUB_REF_NAME#v}" \
+              --generate-notes
+          fi

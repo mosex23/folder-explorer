@@ -164,6 +164,8 @@ struct Stato {
     imp: Impostazioni,
     /// messaggio breve in basso (es. "nessuna sottocartella") e quando è comparso
     avviso: Option<(String, Instant)>,
+    /// nodo aperto o chiuso dall'ultimo clic (un doppio clic lo rimette com'era)
+    ultimo_clic: Option<u32>,
     l: f32,
     h: f32,
     s: f32,
@@ -764,7 +766,13 @@ impl Stato {
             if self.nodi.is_empty() {
                 tinta.SetColor(&rgba(tx, 0.8 * tutto));
                 testo(
-                    &if self.indice.totale() == 0 {
+                    &if self.imp.radici().is_empty() {
+                        t(
+                            "Nessun disco scelto: tasto destro sull'icona vicino all'orologio → Opzioni",
+                            "No drive chosen: right-click the icon next to the clock → Options",
+                        )
+                        .to_string()
+                    } else if self.indice.totale() == 0 {
                         t(
                             "Sto leggendo i dischi per la prima volta: riprova tra qualche minuto",
                             "Reading your drives for the first time: try again in a few minutes",
@@ -1063,6 +1071,7 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         let _ = ReleaseCapture();
                     }
                     if !t.mosso {
+                        st.ultimo_clic = Some(t.id);
                         st.espandi(t.id);
                         st.aggiorna_luci();
                     }
@@ -1072,6 +1081,10 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             WM_LBUTTONDBLCLK => {
                 let (x, y) = xy(lparam);
                 if let Some(id) = st.colpito(x, y) {
+                    // il primo clic del doppio clic aveva aperto o chiuso il ramo: si rimette com'era
+                    if st.ultimo_clic.take() == Some(id) && st.nodo(id).is_some_and(|n| n.tipo != Tipo::Altri) {
+                        st.espandi(id);
+                    }
                     st.apri(id);
                 }
                 Some(LRESULT(0))
@@ -1151,6 +1164,7 @@ pub fn avvia() -> windows::core::Result<()> {
                 comparsa: 0.0,
                 imp: impostazioni::leggi(),
                 avviso: None,
+                ultimo_clic: None,
                 l: 0.0,
                 h: 0.0,
                 s: 1.0,

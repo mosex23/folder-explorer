@@ -54,10 +54,15 @@ fn da_rifare(radice: &str) -> bool {
 }
 
 pub fn avvia() {
+    // exe spostato: "Avvia con Windows" punta di nuovo al posto giusto
+    if avvio_automatico() {
+        imposta_avvio_automatico(true);
+    }
     std::thread::spawn(|| {
         // se Esplora risorse non risponde, riprova più tardi
         loop {
-            let _ = crate::uso::osserva();
+            // anche se qualcosa va storto (errore o panic) il conteggio riparte
+            let _ = std::panic::catch_unwind(crate::uso::osserva);
             std::thread::sleep(Duration::from_secs(30));
         }
     });
@@ -81,7 +86,7 @@ pub fn avvia() {
                     }
                 }
             }
-            if avvisa {
+            if avvisa && cartelle > 0 {
                 crate::vassoio::mappa_pronta(cartelle);
             }
             // aspetta un'ora, ma riparte subito se si chiede di rifare la mappa

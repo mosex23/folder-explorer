@@ -21,6 +21,14 @@ fn iniziale(p: &str) -> Option<char> {
     nome(p).chars().next()?.to_lowercase().next()
 }
 
+/// true se il percorso è su un disco fisso (lì controllare se esiste è veloce).
+fn su_disco_locale(p: &str) -> bool {
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    use windows::Win32::System::WindowsProgramming::DRIVE_FIXED;
+    let Some(radice) = p.get(..3).filter(|r| r.ends_with(":\\")) else { return false };
+    unsafe { GetDriveTypeW(&windows::core::HSTRING::from(radice)) == DRIVE_FIXED }
+}
+
 fn profondita(p: &str) -> usize {
     p.trim_end_matches('\\').matches('\\').count()
 }
@@ -34,11 +42,25 @@ pub fn carica(registro: &Registro) -> Indice {
             cartelle.extend(t.lines().map(str::to_string));
         }
     }
+    // cartelle aperte ma non ancora nelle mappe (es. create oggi): solo dentro i dischi
+    // e le cartelle scelti, e su un disco locale solo se esistono ancora
+    let imp = crate::impostazioni::leggi();
+    let tutti = imp.dischi.trim() == "*";
+    let radici: Vec<String> = imp.radici().iter().map(|r| r.trim_end_matches('\\').to_lowercase()).collect();
     let note: HashSet<String> = cartelle.iter().map(|c| c.to_lowercase()).collect();
     for (chiave, voce) in registro {
-        if !note.contains(chiave) {
-            cartelle.push(voce.percorso.clone());
+        if note.contains(chiave) {
+            continue;
         }
+        let dentro = radici.iter().any(|r| chiave == r || chiave.starts_with(&format!("{r}\\")));
+        let di_rete = chiave.starts_with("\\\\");
+        if !(dentro || (tutti && di_rete)) {
+            continue;
+        }
+        if su_disco_locale(chiave) && !std::path::Path::new(&voce.percorso).exists() {
+            continue; // cancellata o rinominata
+        }
+        cartelle.push(voce.percorso.clone());
     }
 
     let mut per_lettera: HashMap<char, Vec<u32>> = HashMap::new();

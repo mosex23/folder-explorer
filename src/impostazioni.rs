@@ -62,7 +62,6 @@ impl Default for Impostazioni {
 }
 
 impl Impostazioni {
-    /// true se il disco ("C:\\" o "C") va mappato.
     /// Dischi e cartelle da mappare (ognuna con le sottocartelle).
     pub fn radici(&self) -> Vec<String> {
         crate::albero::radici(&self.dischi)

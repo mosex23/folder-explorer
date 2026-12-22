@@ -75,9 +75,11 @@ fn url_a_percorso(url: &str) -> Option<String> {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
+        // si guardano i byte, non il testo: dopo "%" può esserci un carattere non ASCII
+        let cifra = |c: u8| (c as char).to_digit(16);
         if b[i] == b'%' && i + 2 < b.len() {
-            if let Ok(v) = u8::from_str_radix(&resto[i + 1..i + 3], 16) {
-                out.push(v);
+            if let (Some(h), Some(l)) = (cifra(b[i + 1]), cifra(b[i + 2])) {
+                out.push((h * 16 + l) as u8);
                 i += 3;
                 continue;
             }
@@ -141,5 +143,21 @@ pub fn osserva() -> windows::core::Result<()> {
         }
         prima = ora;
         std::thread::sleep(Duration::from_millis(1500));
+    }
+}
+
+#[cfg(test)]
+mod prove {
+    use super::url_a_percorso;
+
+    #[test]
+    fn percorsi_da_esplora_risorse() {
+        assert_eq!(url_a_percorso("file:///C:/Users/Ren%C3%A9").as_deref(), Some("C:\\Users\\René"));
+        assert_eq!(url_a_percorso("file:///C:").as_deref(), Some("C:\\"));
+        assert_eq!(url_a_percorso("file://server/share/a%20b").as_deref(), Some("\\\\server\\share\\a b"));
+        assert_eq!(url_a_percorso("::{20D04FE0}"), None);
+        // "%" seguito da caratteri non ASCII o finale: niente blocco, resta com'è
+        assert_eq!(url_a_percorso("file:///C:/50%èé").as_deref(), Some("C:\\50%èé"));
+        assert_eq!(url_a_percorso("file:///C:/x%").as_deref(), Some("C:\\x%"));
     }
 }

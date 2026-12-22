@@ -105,8 +105,14 @@ pub fn file_mappa(radice: &str) -> PathBuf {
 
 /// Scansiona un disco e salva la mappa. Restituisce (cartelle, secondi, accessi negati).
 pub fn salva_mappa(radice: &str) -> std::io::Result<(usize, f64, usize)> {
+    // disco non raggiungibile (es. NAS spento): errore, e resta l'ultima mappa buona
+    fs::read_dir(radice)?;
     let inizio = Instant::now();
-    let r = scansiona(PathBuf::from(radice));
+    let mut r = scansiona(PathBuf::from(radice));
+    // una cartella scelta da sola (non un disco intero) fa parte della sua mappa
+    if radice.trim_end_matches('\\').len() > 2 {
+        r.cartelle.insert(0, radice.trim_end_matches('\\').to_string());
+    }
     let secondi = inizio.elapsed().as_secs_f64();
     // scrive su un file temporaneo e poi lo rinomina, così chi legge non trova mai mezza mappa
     let file = file_mappa(radice);

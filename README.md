@@ -108,6 +108,8 @@ Needs Rust 1.85 or newer (edition 2024) with the MSVC toolchain. The executable 
 
 The source code comments are in Italian.
 
+Releases are built automatically by GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)): push a tag like `v0.1.2` that matches the version in `Cargo.toml` and the exe appears on the Releases page.
+
 ## License
 
 [MIT](LICENSE)
@@ -199,6 +201,8 @@ cargo build --release
 ```
 
 Serve Rust 1.85 o più recente (edizione 2024) con la toolchain MSVC. L'eseguibile è `target\release\folder_explorer.exe`. Una sola dipendenza: [`windows`](https://crates.io/crates/windows) di Microsoft.
+
+Le Release le crea da sola GitHub Actions ([`.github/workflows/release.yml`](.github/workflows/release.yml)): basta caricare un tag come `v0.1.2`, uguale alla versione in `Cargo.toml`, e l'exe compare nella pagina Releases.
 
 ## Licenza
 
