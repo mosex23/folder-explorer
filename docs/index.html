@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Folder Explorer — your folders, one key away</title>
+<meta name="description" content="Hold a key, press a letter: a living map of your most used folders appears. Free and open source, for Windows.">
+<style>
+  :root { --bg: #07080b; --panel: #12141a; --line: #23262f; --text: #e9ecf3; --soft: #9aa0ad; --blue: #4094ff; --violet: #b373ff; --teal: #1ad9b8; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 "Segoe UI", system-ui, sans-serif; }
+  a { color: var(--blue); }
+  .larga { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+  /* lingua: si vede solo quella scelta */
+  body.en [lang="it"], body.it [lang="en"] { display: none !important; }
+
+  header { position: sticky; top: 0; z-index: 5; background: #07080bcc; backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header .larga { display: flex; align-items: center; gap: 18px; height: 60px; }
+  header b { font-size: 18px; letter-spacing: .2px; }
+  header nav { margin-left: auto; display: flex; gap: 18px; align-items: center; }
+  header nav a { color: var(--soft); text-decoration: none; font-size: 14.5px; }
+  header nav a:hover { color: var(--text); }
+  .lingue { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .lingue.grande { display: inline-flex; margin: 0 auto 34px; border-radius: 22px; }
+  .lingue.grande button { padding: 8px 20px; font-size: 15px; }
+  .lingue button { background: none; border: 0; color: var(--soft); padding: 5px 11px; font: inherit; font-size: 13px; cursor: pointer; }
+  body.en .lingue [data-l="en"], body.it .lingue [data-l="it"] { background: var(--blue); color: #fff; }
+
+  .eroe { padding: 72px 0 40px; text-align: center; }
+  .eroe h1 { font-size: clamp(34px, 5vw, 56px); font-weight: 300; line-height: 1.12; margin: 0 0 18px; }
+  .eroe h1 em { font-style: normal; background: linear-gradient(90deg, var(--blue), var(--violet), var(--teal)); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 500; }
+  .eroe p { color: var(--soft); font-size: 19px; max-width: 720px; margin: 0 auto 30px; }
+  .bottoni { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 12px 24px; border-radius: 10px; text-decoration: none; font-weight: 600; }
+  .btn.pieno { background: var(--blue); color: #fff; }
+  .btn.vuoto { border: 1px solid var(--line); color: var(--text); }
+  .tasti { margin-top: 26px; color: var(--soft); font-size: 15px; }
+  kbd { display: inline-block; padding: 2px 9px; border: 1px solid #3a3e4a; border-bottom-width: 3px; border-radius: 6px; background: #181a21; font: 600 13.5px "Segoe UI", sans-serif; color: var(--text); }
+  .foto { margin: 44px auto 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 30px 90px #4094ff22; }
+  .foto img { display: block; width: 100%; }
+
+  section { padding: 64px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 30px; font-weight: 400; margin: 0 0 10px; }
+  .sotto { color: var(--soft); margin: 0 0 32px; max-width: 760px; }
+  .carte { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; }
+  .carta { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px; }
+  .carta h3 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+  .carta p { margin: 0; color: var(--soft); font-size: 15px; }
+  .pallino { width: 12px; height: 12px; border-radius: 50%; display: inline-block; margin-right: 8px; box-shadow: 0 0 10px currentColor; }
+
+  .galleria { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 18px; }
+  .galleria figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .galleria img, .galleria svg { display: block; width: 100%; height: auto; }
+  .galleria figcaption { padding: 10px 14px; font-size: 14px; color: var(--soft); }
+  .galleria figcaption b { color: var(--text); }
+
+  .passi { counter-reset: p; display: grid; gap: 14px; max-width: 820px; }
+  .passo { display: flex; gap: 16px; align-items: flex-start; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; }
+  .passo::before { counter-increment: p; content: counter(p); flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--blue); color: var(--blue); display: grid; place-items: center; font-weight: 700; box-shadow: 0 0 12px #4094ff55; }
+  .passo p { margin: 2px 0 0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td, th { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--soft); font-weight: 600; }
+  .due { display: grid; grid-template-columns: 1.1fr 1fr; gap: 32px; align-items: start; }
+  @media (max-width: 860px) { .due { grid-template-columns: 1fr; } header nav a { display: none; } }
+  .due img { width: 100%; border-radius: 10px; border: 1px solid var(--line); }
+  code { background: #181a21; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; font-size: 14px; }
+  pre { background: #0f1116; border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; overflow-x: auto; font-size: 14px; }
+  footer { border-top: 1px solid var(--line); padding: 30px 0 50px; color: var(--soft); font-size: 14px; text-align: center; }
+</style>
+</head>
+<body class="en">
+
+<header>
+  <div class="larga">
+    <b>Folder Explorer</b>
+    <nav>
+      <a href="#features"><span lang="en">Features</span><span lang="it">Funzioni</span></a>
+      <a href="#themes"><span lang="en">Themes</span><span lang="it">Temi</span></a>
+      <a href="#start"><span lang="en">Get started</span><span lang="it">Come iniziare</span></a>
+      <a href="#faq">FAQ</a>
+      <div class="lingue"><button data-l="en">English</button><button data-l="it">Italiano</button></div>
+    </nav>
+  </div>
+</header>
+
+<div class="larga">
+  <div class="eroe">
+    <div class="lingue grande"><button data-l="en">English</button><button data-l="it">Italiano</button></div>
+    <h1 lang="en">Your folders,<br><em>one key away</em></h1>
+    <h1 lang="it">Le tue cartelle,<br><em>a un tasto di distanza</em></h1>
+    <p lang="en">Hold a key and press a letter: a living map of the folders starting with that letter appears on screen, the one you use most in the centre. Click to explore, double-click to open.</p>
+    <p lang="it">Tieni premuto un tasto e premi una lettera: sullo schermo compare una mappa viva delle cartelle che iniziano con quella lettera, al centro quella che usi di più. Clic per esplorare, doppio clic per aprire.</p>
+    <div class="bottoni">
+      <a class="btn pieno" id="scarica" href="#start"><span lang="en">Download for Windows</span><span lang="it">Scarica per Windows</span></a>
+      <a class="btn vuoto" id="sorgente" href="#start"><span lang="en">Source code</span><span lang="it">Codice sorgente</span></a>
+    </div>
+    <div class="tasti">
+      <span lang="en">Default: <kbd>Caps Lock</kbd> + <kbd>D</kbd> → every folder starting with D</span>
+      <span lang="it">Predefinito: <kbd>Bloc Maiusc</kbd> + <kbd>D</kbd> → tutte le cartelle che iniziano per D</span>
+    </div>
+    <div class="foto"><img src="img/neon.png" alt="Folder Explorer, Neon theme"></div>
+  </div>
+</div>
+
+<section id="features">
+  <div class="larga">
+    <h2><span lang="en">What it does</span><span lang="it">Cosa fa</span></h2>
+    <p class="sotto" lang="en">A tiny program (one exe, no installer, no internet) that lives next to the clock and learns which folders you really use.</p>
+    <p class="sotto" lang="it">Un programma piccolo (un solo exe, niente installazione, niente internet) che sta vicino all'orologio e impara quali cartelle usi davvero.</p>
+    <div class="carte">
+      <div class="carta"><h3><span class="pallino" style="color:#4094ff;background:#4094ff"></span><span lang="en">Instant map</span><span lang="it">Mappa istantanea</span></h3>
+        <p lang="en">Key + letter shows the folders with that initial, ranked by how often you open them in File Explorer.</p>
+        <p lang="it">Tasto + lettera mostra le cartelle con quell'iniziale, in ordine di quante volte le apri in Esplora risorse.</p></div>
+      <div class="carta"><h3><span class="pallino" style="color:#b373ff;background:#b373ff"></span><span lang="en">Explore in place</span><span lang="it">Esplora sul posto</span></h3>
+        <p lang="en">Click a node and its subfolders bloom around it with an animation. The node stays where it is.</p>
+        <p lang="it">Clic su un nodo e le sottocartelle sbocciano intorno con un'animazione. Il nodo resta dov'è.</p></div>
+      <div class="carta"><h3><span class="pallino" style="color:#1ad9b8;background:#1ad9b8"></span><span lang="en">Where it lives</span><span lang="it">Dove si trova</span></h3>
+        <p lang="en">The parent folders are drawn too, so you always see the full path at a glance.</p>
+        <p lang="it">Sono disegnate anche le cartelle che la contengono: il percorso completo si vede a colpo d'occhio.</p></div>
+      <div class="carta"><h3><span class="pallino" style="color:#ff941f;background:#ff941f"></span><span lang="en">Local and network drives</span><span lang="it">Dischi locali e di rete</span></h3>
+        <p lang="en">Choose which drives to map. The map is rebuilt in the background once a day.</p>
+        <p lang="it">Scegli quali dischi mappare. La mappa si rifà da sola in sottofondo una volta al giorno.</p></div>
+      <div class="carta"><h3><span class="pallino" style="color:#9eeb2e;background:#9eeb2e"></span><span lang="en">10 themes</span><span lang="it">10 temi</span></h3>
+        <p lang="en">Neon, Paper, Terminal, Ocean, Nord, Sakura, Ember, Forest, Cyberpunk, Black &amp; white. Transparent or acrylic background.</p>
+        <p lang="it">Neon, Carta, Terminale, Oceano, Nord, Sakura, Brace, Bosco, Cyberpunk, Bianco e nero. Sfondo trasparente o acrilico.</p></div>
+      <div class="carta"><h3><span class="pallino" style="color:#ff529e;background:#ff529e"></span><span lang="en">Private and light</span><span lang="it">Privato e leggero</span></h3>
+        <p lang="en">Nothing leaves your PC. Plain text files in your AppData. Written in Rust, about 600 KB.</p>
+        <p lang="it">Niente esce dal tuo PC. Semplici file di testo nella tua AppData. Scritto in Rust, circa 600 KB.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="larga">
+    <h2><span lang="en">Screenshots</span><span lang="it">Immagini</span></h2>
+    <p class="sotto" lang="en">Example folders, three themes.</p>
+    <p class="sotto" lang="it">Cartelle di esempio, tre temi.</p>
+    <div class="galleria">
+      <figure><img src="img/neon.png" alt="Neon"><figcaption><b>Neon</b></figcaption></figure>
+      <figure><img src="img/cyberpunk.png" alt="Cyberpunk"><figcaption><b>Cyberpunk</b></figcaption></figure>
+      <figure><img src="img/sakura.png" alt="Sakura"><figcaption><b>Sakura</b></figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="themes">
+  <div class="larga">
+    <h2><span lang="en">Ten themes</span><span lang="it">Dieci temi</span></h2>
+    <p class="sotto" lang="en">The same example map in every theme: the most used folder in the centre, the others with the same letter around it, the parent folders top left, an open branch on the right.</p>
+    <p class="sotto" lang="it">La stessa mappa di esempio in ogni tema: al centro la cartella più usata, intorno le altre con la stessa lettera, in alto a sinistra le cartelle che la contengono, a destra un ramo aperto.</p>
+    <div class="galleria" id="temi"></div>
+  </div>
+</section>
+
+<section id="start">
+  <div class="larga">
+    <h2><span lang="en">Get started</span><span lang="it">Come iniziare</span></h2>
+    <p class="sotto" lang="en">Windows 10 or 11, 64-bit. No installer, no admin rights.</p>
+    <p class="sotto" lang="it">Windows 10 o 11, 64 bit. Niente installazione, niente permessi di amministratore.</p>
+    <div class="passi">
+      <div class="passo"><div>
+        <b lang="en">Download and run</b><b lang="it">Scarica e avvia</b>
+        <p lang="en">Download <code>folder_explorer.exe</code> from the Releases page, put it in any folder and double-click it.</p>
+        <p lang="it">Scarica <code>folder_explorer.exe</code> dalla pagina Releases, mettilo in una cartella qualsiasi e fai doppio clic.</p></div></div>
+      <div class="passo"><div>
+        <b lang="en">Choose in the Welcome window</b><b lang="it">Scegli nella finestra di Benvenuto</b>
+        <p lang="en">The first time, pick language, key, theme, whether to start with Windows and which drives to map. Press <b>Start</b>.</p>
+        <p lang="it">La prima volta scegli lingua, tasto, tema, se avviarlo con Windows e quali dischi mappare. Premi <b>Inizia</b>.</p></div></div>
+      <div class="passo"><div>
+        <b lang="en">Wait for “Map ready”</b><b lang="it">Aspetta «Mappa pronta»</b>
+        <p lang="en">Reading the drives takes a few minutes; a notification tells you when it is done.</p>
+        <p lang="it">La lettura dei dischi dura qualche minuto; un avviso ti dice quando ha finito.</p></div></div>
+      <div class="passo"><div>
+        <b lang="en">Hold the key, press a letter</b><b lang="it">Tieni il tasto, premi una lettera</b>
+        <p lang="en">Use your folders as usual: the more you open one, the closer it gets to the centre.</p>
+        <p lang="it">Usa le cartelle come sempre: più ne apri una, più si avvicina al centro.</p></div></div>
+    </div>
+
+    <div class="foto" style="max-width:660px;margin:32px 0 0;box-shadow:none"><img src="img/welcome.png" alt="Welcome window"></div>
+
+    <h2 style="margin-top:48px"><span lang="en">Using the map</span><span lang="it">Usare la mappa</span></h2>
+    <table>
+      <tr><th lang="en">Action</th><th lang="it">Azione</th><th lang="en">What happens</th><th lang="it">Cosa succede</th></tr>
+      <tr><td><kbd>Caps Lock</kbd> + <span lang="en">letter</span><span lang="it">lettera</span></td>
+        <td lang="en">Shows the map for that letter (another letter switches map)</td><td lang="it">Mostra la mappa di quella lettera (un'altra lettera cambia mappa)</td></tr>
+      <tr><td lang="en">Click</td><td lang="it">Clic</td><td lang="en">Opens or closes the subfolders</td><td lang="it">Apre o chiude le sottocartelle</td></tr>
+      <tr><td lang="en">Double-click</td><td lang="it">Doppio clic</td><td lang="en">Opens the folder in File Explorer</td><td lang="it">Apre la cartella in Esplora risorse</td></tr>
+      <tr><td lang="en">Drag</td><td lang="it">Trascina</td><td lang="en">Moves a node and pins it</td><td lang="it">Sposta un nodo e lo ferma lì</td></tr>
+      <tr><td lang="en">Release the key</td><td lang="it">Lascia il tasto</td><td lang="en">Closes the map</td><td lang="it">Chiude la mappa</td></tr>
+      <tr><td><kbd>Shift</kbd> + <kbd>Caps Lock</kbd></td><td lang="en">Normal Caps Lock</td><td lang="it">Maiuscolo normale</td></tr>
+    </table>
+  </div>
+</section>
+
+<section>
+  <div class="larga due">
+    <div>
+      <h2><span lang="en">Make it yours</span><span lang="it">Fallo tuo</span></h2>
+      <p class="sotto" lang="en">Right-click the icon next to the clock → Options. Every change applies at once.</p>
+      <p class="sotto" lang="it">Tasto destro sull'icona vicino all'orologio → Opzioni. Ogni modifica vale subito.</p>
+      <table>
+        <tr><td lang="en">Theme, transparency, acrylic blur</td><td lang="it">Tema, trasparenza, sfocatura acrilica</td></tr>
+        <tr><td lang="en">Size of nodes and text</td><td lang="it">Grandezza di nodi e scritte</td></tr>
+        <tr><td lang="en">Animation (bounce, smooth, elastic, fade, none) and speed</td><td lang="it">Animazione (rimbalzo, morbida, elastica, dissolvenza, nessuna) e velocità</td></tr>
+        <tr><td lang="en">Key or combination to hold (Caps Lock, AltGr, F13, Ctrl + Alt…): type it or press ● Record and hit it</td><td lang="it">Tasto o combinazione da tenere (Bloc Maiusc, AltGr, F13, Ctrl + Alt…): scrivilo o premi ● Registra e poi il tasto</td></tr>
+        <tr><td lang="en">Italian or English</td><td lang="it">Italiano o inglese</td></tr>
+        <tr><td lang="en">How many folders around the centre, subfolders per click</td><td lang="it">Quante cartelle intorno al centro, sottocartelle per clic</td></tr>
+        <tr><td lang="en">Folders to hide, drives to map, start with Windows</td><td lang="it">Cartelle da nascondere, dischi da mappare, avvio con Windows</td></tr>
+      </table>
+    </div>
+    <img src="img/options.png" alt="Options">
+  </div>
+</section>
+
+<section id="faq">
+  <div class="larga">
+    <h2>FAQ</h2>
+    <div class="carte">
+      <div class="carta"><h3 lang="en">Does it send data anywhere?</h3><h3 lang="it">Manda dati da qualche parte?</h3>
+        <p lang="en">No. It never connects to the internet. The map and the usage counts are text files in <code>%LOCALAPPDATA%\FolderExplorer</code>.</p>
+        <p lang="it">No. Non si collega mai a internet. Mappa e conteggi sono file di testo in <code>%LOCALAPPDATA%\FolderExplorer</code>.</p></div>
+      <div class="carta"><h3 lang="en">Does it slow down my PC?</h3><h3 lang="it">Rallenta il PC?</h3>
+        <p lang="en">The drives are read once a day in the background, skipping links and system junctions. The rest of the time it sleeps.</p>
+        <p lang="it">I dischi si leggono una volta al giorno in sottofondo, saltando collegamenti e giunzioni di sistema. Il resto del tempo dorme.</p></div>
+      <div class="carta"><h3 lang="en">Windows says the file is unknown</h3><h3 lang="it">Windows dice che il file è sconosciuto</h3>
+        <p lang="en">The exe is not signed. Click “More info” → “Run anyway”, or build it yourself from the source.</p>
+        <p lang="it">L'exe non è firmato. Clic su «Ulteriori informazioni» → «Esegui comunque», oppure compilalo tu dal sorgente.</p></div>
+      <div class="carta"><h3 lang="en">How do I remove it?</h3><h3 lang="it">Come lo tolgo?</h3>
+        <p lang="en">Untick “Start with Windows”, quit from the tray icon, delete the exe and the data folder.</p>
+        <p lang="it">Togli la spunta «Avvia con Windows», chiudilo dall'icona, cancella l'exe e la cartella dei dati.</p></div>
+    </div>
+
+    <h2 style="margin-top:48px"><span lang="en">Build from source</span><span lang="it">Compilare dal sorgente</span></h2>
+    <pre>git clone <span class="repo">https://github.com/mosex23/folder-explorer</span>.git
+cd folder-explorer
+cargo build --release
+target\release\folder_explorer.exe</pre>
+  </div>
+</section>
+
+<footer>
+  <span lang="en">Folder Explorer · free and open source, MIT licence</span>
+  <span lang="it">Folder Explorer · libero e open source, licenza MIT</span>
+</footer>
+
+<script>
+// indirizzo del repository GitHub (da completare prima di pubblicare)
+const REPO = "https://github.com/mosex23/folder-explorer";
+document.getElementById("scarica").href = REPO + "/releases/latest";
+document.getElementById("sorgente").href = REPO;
+document.querySelectorAll(".repo").forEach(e => e.textContent = REPO);
+
+// lingua: quella del browser, poi quella scelta
+const scegli = l => { document.body.className = l; document.documentElement.lang = l; localStorage.setItem("lingua", l); };
+scegli(localStorage.getItem("lingua") || (navigator.language.startsWith("it") ? "it" : "en"));
+document.querySelectorAll(".lingue button").forEach(b => b.onclick = () => { scegli(b.dataset.l); disegnaTemi(); });
+
+// anteprime dei 10 temi (stessi colori del programma, src/temi.rs)
+const temi = [
+  { en: "Neon", it: "Neon", bg: "#000000", testo: "#eef2ff", interno: "#05070c", centro: "#4094ff", gen: "#b8bccb", rami: ["#b373ff", "#1ad9b8", "#ff941f", "#9eeb2e", "#ff529e", "#fad638"], stile: "neon" },
+  { en: "Paper", it: "Carta", bg: "#f3ede2", testo: "#2b2722", interno: "#fbf8f2", centro: "#2f4d6b", gen: "#8f877a", rami: ["#b5532f", "#6b7a2e", "#c28a1e", "#4f7f86", "#7d4a73", "#9c6b3f"], stile: "linea" },
+  { en: "Terminal", it: "Terminale", bg: "#020a04", testo: "#8dffa8", interno: "#020a04", centro: "#39ff6a", gen: "#2f7a43", rami: ["#7dff9a", "#22c55e", "#b6ffc8", "#16a34a", "#5eead4", "#a3e635"], stile: "neon" },
+  { en: "Ocean", it: "Oceano", bg: "#04182c", testo: "#dff4ff", interno: "#06213b", centro: "#e6faff", gen: "#5f86a6", rami: ["#38bdf8", "#2dd4bf", "#818cf8", "#22d3ee", "#60a5fa", "#a5f3fc"], stile: "pieno" },
+  { en: "Nord", it: "Nord", bg: "#2e3440", testo: "#eceff4", interno: "#3b4252", centro: "#88c0d0", gen: "#8a94a7", rami: ["#b48ead", "#a3be8c", "#ebcb8b", "#d08770", "#81a1c1", "#8fbcbb"], stile: "linea" },
+  { en: "Sakura", it: "Sakura", bg: "#fdf0f3", testo: "#4a2338", interno: "#ffffff", centro: "#e0457b", gen: "#b9a0ab", rami: ["#f472b6", "#84a98c", "#e5989b", "#b5838d", "#6d9773", "#f4a259"], stile: "pieno" },
+  { en: "Ember", it: "Brace", bg: "#0c0503", testo: "#ffe8d6", interno: "#140804", centro: "#ff5a1f", gen: "#7a5243", rami: ["#ff2d2d", "#ff8c1a", "#ffc233", "#e8590c", "#ff6b6b", "#ffd8a8"], stile: "neon" },
+  { en: "Forest", it: "Bosco", bg: "#0e1a12", testo: "#e3ecd9", interno: "#13241a", centro: "#d9a441", gen: "#6f7f63", rami: ["#8fbf5a", "#c97b3d", "#a3b18a", "#6aa38a", "#d6c38b", "#9c6644"], stile: "pieno" },
+  { en: "Cyberpunk", it: "Cyberpunk", bg: "#0b0018", testo: "#fdf4ff", interno: "#14002a", centro: "#ff2bd6", gen: "#7d5ba6", rami: ["#fff200", "#00f0ff", "#ff6a00", "#a855f7", "#39ff14", "#ff3864"], stile: "neon" },
+  { en: "Black & white", it: "Bianco e nero", bg: "#0d0d0d", testo: "#f2f2f2", interno: "#0d0d0d", centro: "#ffffff", gen: "#6b6b6b", rami: ["#d9d9d9", "#bdbdbd", "#a3a3a3", "#e8e8e8", "#c4c4c4", "#9a9a9a"], stile: "linea" },
+];
+
+// mappa di esempio (coordinate su 520 x 320), nomi inventati
+const C = { x: 250, y: 165, r: 40, nome: "Projects" };
+const alt = [
+  { x: 395, y: 70, nome: "Papers", i: 0 }, { x: 430, y: 205, nome: "Photos", i: 1 },
+  { x: 305, y: 275, nome: "Playlists", i: 2 }, { x: 150, y: 262, nome: "Personal", i: 3 },
+];
+alt.forEach(a => a.r = 25);
+const gen = [{ x: 175, y: 105, nome: "Work" }, { x: 110, y: 62, nome: "X:\\" }];
+const figliAlt = [{ x: 470, y: 30, nome: "2025" }, { x: 488, y: 88, nome: "Drafts" }, { x: 330, y: 22, nome: "Notes" }];
+const figliC = [{ x: 330, y: 135, nome: "Website" }, { x: 160, y: 168, nome: "Budget" }, { x: 205, y: 222, nome: "Client A" }, { x: 300, y: 205, nome: "Archive" }];
+
+function svgTema(t, k) {
+  const s = [], ns = `g${k}`;
+  s.push(`<svg viewBox="0 0 520 320" xmlns="http://www.w3.org/2000/svg" font-family="Segoe UI, sans-serif">`);
+  s.push(`<defs><filter id="${ns}" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="3.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`);
+  s.push(`<rect width="520" height="320" fill="${t.bg}"/>`);
+  const linea = (a, b, col, op = 0.6) => {
+    const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), ra = a.r || 5, rb = b.r || 5;
+    s.push(`<line x1="${a.x + dx / d * ra}" y1="${a.y + dy / d * ra}" x2="${b.x - dx / d * rb}" y2="${b.y - dy / d * rb}" stroke="${col}" stroke-opacity="${op}" stroke-width="1.2"/>`);
+  };
+  const grande = (n, col, centro) => {
+    const r = n.r, glow = t.stile === "neon" ? ` filter="url(#${ns})"` : "";
+    if (t.stile === "pieno") s.push(`<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${col}"/>`);
+    else s.push(`<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${t.interno}" stroke="${col}" stroke-width="${t.stile === "linea" ? 1.6 : (centro ? 2.8 : 2.2)}"${glow}/>`);
+    const ic = t.stile === "pieno" ? t.interno : col, u = r * 0.52, ix = n.x, iy = n.y - r * 0.2;
+    s.push(`<rect x="${ix - .5 * u}" y="${iy - .42 * u}" width="${.45 * u}" height="${.22 * u}" rx="${.06 * u}" fill="none" stroke="${ic}" stroke-width="1.3"/>`);
+    s.push(`<rect x="${ix - .5 * u}" y="${iy - .28 * u}" width="${u}" height="${.64 * u}" rx="${.08 * u}" fill="${t.stile === "pieno" ? col : t.interno}" stroke="${ic}" stroke-width="1.3"/>`);
+    s.push(`<text x="${n.x}" y="${n.y + r * 0.42}" text-anchor="middle" font-size="${centro ? 11 : 8.5}" font-weight="600" fill="${t.stile === "pieno" ? t.interno : t.testo}">${n.nome}</text>`);
+  };
+  const pallino = (n, col, padre) => {
+    s.push(`<circle cx="${n.x}" cy="${n.y}" r="5" fill="${col}"/>`);
+    const destra = n.x >= padre.x;
+    s.push(`<text x="${n.x + (destra ? 9 : -9)}" y="${n.y + 3.5}" text-anchor="${destra ? "start" : "end"}" font-size="9.5" fill="${t.testo}" fill-opacity=".85">${n.nome}</text>`);
+  };
+  alt.forEach(a => linea(C, a, t.rami[a.i], 0.35));
+  linea(C, gen[0], t.gen); linea(gen[0], gen[1], t.gen);
+  figliC.forEach(f => linea(C, f, t.centro));
+  figliAlt.forEach(f => linea(alt[0], f, t.rami[0]));
+  gen.forEach((g, i) => pallino(g, t.gen, i === 0 ? C : gen[0]));
+  figliC.forEach(f => pallino(f, t.centro, C));
+  figliAlt.forEach(f => pallino(f, t.rami[0], alt[0]));
+  alt.forEach(a => grande(a, t.rami[a.i], false));
+  grande(C, t.centro, true);
+  const it = document.body.className === "it";
+  s.push(`<text x="16" y="40" font-size="30" font-weight="300" fill="${t.testo}">P</text>`);
+  s.push(`<text x="16" y="306" font-size="9.5" fill="${t.testo}" fill-opacity=".7">X:\\Work\\Projects  ·  ${it ? "aperta 12 volte" : "opened 12 times"}</text>`);
+  s.push(`</svg>`);
+  return s.join("");
+}
+
+function disegnaTemi() {
+  const g = document.getElementById("temi");
+  g.innerHTML = "";
+  const it = document.body.className === "it";
+  temi.forEach((t, k) => {
+    const f = document.createElement("figure");
+    f.innerHTML = svgTema(t, k) + `<figcaption><b>${it ? t.it : t.en}</b></figcaption>`;
+    g.appendChild(f);
+  });
+}
+disegnaTemi();
+</script>
+</body>
+</html>
