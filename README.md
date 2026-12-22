@@ -38,7 +38,7 @@ File Explorer is great for browsing, slow for *going back* to the places you use
 1. Download `folder_explorer.exe` from the [Releases](../../releases) page.
 2. Run it. An icon appears next to the clock and a **Welcome** window opens.
 3. Choose language, key, theme, **Start with Windows** and the drives or folders to map (local and network), then press **Start**.
-4. The drives are read in the background: a large disk takes from a few seconds to a couple of minutes, a network drive longer. A notification says when the map is ready.
+4. The drives are read in the background: a large disk takes from a few seconds to a couple of minutes, a network drive longer. While it works, the icon next to the clock becomes a ring that fills up (hover it to see the drive and the percentage). A notification says when the map is ready.
 
 Everything can be changed later: right-click the icon → **Options**.
 
@@ -150,7 +150,7 @@ Esplora risorse va benissimo per cercare, è lento per *tornare* nei posti che u
 1. Scarica `folder_explorer.exe` dalla pagina [Releases](../../releases).
 2. Avvialo: compare un'icona vicino all'orologio e si apre la finestra di **Benvenuto**.
 3. Scegli lingua, tasto, tema, **Avvia con Windows** e i dischi o le cartelle da mappare (locali e di rete), poi premi **Inizia**.
-4. I dischi si leggono in sottofondo: da pochi secondi a un paio di minuti per un disco grande, di più per un disco di rete. Un avviso dice quando la mappa è pronta.
+4. I dischi si leggono in sottofondo: da pochi secondi a un paio di minuti per un disco grande, di più per un disco di rete. Intanto l'icona vicino all'orologio diventa un anello che si riempie (passaci sopra col mouse per vedere il disco e la percentuale). Un avviso dice quando la mappa è pronta.
 
 Tutto si cambia dopo: tasto destro sull'icona → **Opzioni**.
 

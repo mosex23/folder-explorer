@@ -3,7 +3,8 @@
 //   - tiene aggiornata la mappa di tutti i dischi locali e di rete (una volta al giorno)
 //   - "Avvia con Windows" (chiave Run dell'utente nel registro)
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 use windows::Win32::Foundation::ERROR_SUCCESS;
@@ -21,6 +22,21 @@ pub static MAPPE_NUOVE: AtomicBool = AtomicBool::new(false);
 pub static RIFAI_MAPPA: AtomicBool = AtomicBool::new(false);
 /// true = è cambiata la scelta dei dischi: leggere subito quelli senza mappa
 pub static SVEGLIA: AtomicBool = AtomicBool::new(false);
+
+// avanzamento della lettura, per l'icona vicino all'orologio
+/// true mentre si leggono i dischi
+pub static IN_CORSO: AtomicBool = AtomicBool::new(false);
+/// cartelle trovate finora in questa lettura
+pub static TROVATE: AtomicUsize = AtomicUsize::new(0);
+/// cartelle attese (dalle mappe precedenti); 0 = non si sa (prima lettura)
+pub static ATTESE: AtomicUsize = AtomicUsize::new(0);
+/// disco o cartella che si sta leggendo
+pub static DISCO: Mutex<String> = Mutex::new(String::new());
+
+/// Righe della mappa precedente (None se non c'è).
+fn righe(radice: &str) -> Option<usize> {
+    std::fs::read(crate::scan::file_mappa(radice)).ok().map(|b| b.iter().filter(|&&c| c == b'\n').count())
+}
 
 /// Ogni quanto rileggere un disco
 const ETA_MASSIMA: Duration = Duration::from_secs(24 * 3600);
@@ -76,15 +92,27 @@ pub fn avvia() {
             }
             let forza = RIFAI_MAPPA.swap(false, Ordering::SeqCst);
             let (mut cartelle, mut avvisa) = (0usize, forza);
-            for d in imp.radici() {
-                let nuova = manca(&d);
-                if forza || da_rifare(&d) {
+            let da_fare: Vec<String> = imp.radici().into_iter().filter(|d| forza || da_rifare(d)).collect();
+            if !da_fare.is_empty() {
+                // totale atteso = mappe precedenti; se ne manca anche una sola non si sa
+                let attese: Option<usize> = da_fare.iter().map(|d| righe(d)).sum();
+                ATTESE.store(attese.unwrap_or(0), Ordering::SeqCst);
+                TROVATE.store(0, Ordering::SeqCst);
+                IN_CORSO.store(true, Ordering::SeqCst);
+                crate::vassoio::avanzamento(true);
+                for d in da_fare {
+                    if let Ok(mut x) = DISCO.lock() {
+                        x.clone_from(&d);
+                    }
+                    let nuova = manca(&d);
                     if let Ok((n, _, _)) = crate::scan::salva_mappa(&d) {
                         MAPPE_NUOVE.store(true, Ordering::SeqCst);
                         cartelle += n;
                         avvisa |= nuova;
                     }
                 }
+                IN_CORSO.store(false, Ordering::SeqCst);
+                crate::vassoio::avanzamento(false);
             }
             if avvisa && cartelle > 0 {
                 crate::vassoio::mappa_pronta(cartelle);

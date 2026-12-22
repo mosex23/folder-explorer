@@ -19,7 +19,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    GetCursorPos, GetDlgItem, IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, SM_CXSMICON, SM_CYSMICON, GetSystemMetrics, GetWindowTextW, HICON, HMENU, ICONINFO, IDC_ARROW, LoadCursorW,
+    DestroyIcon, GetCursorPos, GetDlgItem, KillTimer, SetTimer, WM_TIMER, IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, SM_CXSMICON, SM_CYSMICON, GetSystemMetrics, GetWindowTextW, HICON, HMENU, ICONINFO, IDC_ARROW, LoadCursorW,
     MB_ICONINFORMATION, MB_OK, MF_SEPARATOR, MF_STRING, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SendMessageW, SetForegroundWindow, SetMenuDefaultItem, SetWindowPos, SetWindowTextW, ShowWindow, TPM_RETURNCMD,
@@ -39,6 +39,9 @@ const MSG_ICONA: u32 = WM_APP + 10;
 const MSG_RIAPRI: u32 = WM_APP + 11;
 /// dal thread della mappatura: mappa pronta (wparam = numero di cartelle)
 const MSG_MAPPA: u32 = WM_APP + 12;
+/// dal thread della mappatura: lettura dei dischi iniziata (wparam 1) o finita (0)
+const MSG_AVANZA: u32 = WM_APP + 13;
+const TIMER_AVANZA: usize = 7;
 
 /// finestra dell'icona, per i messaggi che arrivano da altri thread
 static VASSOIO_GLOBALE: AtomicIsize = AtomicIsize::new(0);
@@ -99,6 +102,8 @@ thread_local! {
     static FONT: Cell<isize> = const { Cell::new(0) };
     static FONT_TITOLO: Cell<isize> = const { Cell::new(0) };
     static TASKBAR_CREATA: Cell<u32> = const { Cell::new(0) };
+    /// icona di avanzamento mostrata adesso (da distruggere quando cambia) e giro dell'anello
+    static AVANZA: Cell<(isize, f32)> = const { Cell::new((0, 0.0)) };
 }
 
 fn hwnd_da(v: isize) -> HWND {
@@ -150,12 +155,18 @@ fn crea_icona() -> HICON {
             }
         }
     }
+    icona_da_pixel(&px, N)
+}
+
+/// Icona da pixel BGRA (n x n).
+fn icona_da_pixel(px: &[u32], n: usize) -> HICON {
+    let n_ = n;
     unsafe {
         let bi = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                biWidth: N as i32,
-                biHeight: -(N as i32),
+                biWidth: n_ as i32,
+                biHeight: -(n_ as i32),
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB.0,
@@ -167,10 +178,154 @@ fn crea_icona() -> HICON {
         let Ok(colore) = CreateDIBSection(None::<HDC>, &bi, DIB_RGB_COLORS, &mut bits, None, 0) else {
             return HICON::default();
         };
-        std::ptr::copy_nonoverlapping(px.as_ptr(), bits as *mut u32, N * N);
-        let maschera = CreateBitmap(N as i32, N as i32, 1, 1, Some(vec![0u8; N * N / 8].as_ptr() as *const _));
+        std::ptr::copy_nonoverlapping(px.as_ptr(), bits as *mut u32, n_ * n_);
+        let maschera = CreateBitmap(n_ as i32, n_ as i32, 1, 1, Some(vec![0u8; n_ * n_.div_ceil(16) * 2].as_ptr() as *const _));
         let ii = ICONINFO { fIcon: true.into(), xHotspot: 0, yHotspot: 0, hbmMask: maschera, hbmColor: colore };
         CreateIconIndirect(&ii).unwrap_or_default()
+    }
+}
+
+// ---------- icona di avanzamento mentre si leggono i dischi ----------
+
+/// Anello che si riempie (`frazione` 0..1) o, se il totale non si sa, un arco che gira.
+fn icona_avanzamento(frazione: Option<f32>, giro: f32) -> HICON {
+    let n = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as usize;
+    icona_da_pixel(&pixel_avanzamento(n, frazione, giro), n)
+}
+
+fn pixel_avanzamento(n: usize, frazione: Option<f32>, giro: f32) -> Vec<u32> {
+    use std::f32::consts::TAU;
+    let c = n as f32 / 2.0;
+    let (r_anello, spessore) = (n as f32 * 0.36, n as f32 * 0.15);
+    let mut px = vec![0u32; n * n];
+    let colore = |(r, g, b): (u8, u8, u8), a: f32| ((a.clamp(0.0, 1.0) * 255.0) as u32) << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32;
+    for y in 0..n {
+        for x in 0..n {
+            let (dx, dy) = (x as f32 + 0.5 - c, y as f32 + 0.5 - c);
+            let d = (dx * dx + dy * dy).sqrt();
+            // fondo scuro rotondo
+            let mut p = colore((0x0d, 0x11, 0x17), c - d + 0.5);
+            // anello: grigio dove manca, blu dove è fatto
+            let su_anello = spessore / 2.0 - (d - r_anello).abs() + 0.5;
+            if su_anello > 0.0 {
+                let angolo = (dx.atan2(-dy) + TAU) % TAU; // da mezzogiorno, in senso orario
+                let pieno = match frazione {
+                    Some(f) => angolo <= f * TAU,
+                    None => (angolo - giro).rem_euclid(TAU) < TAU * 0.28,
+                };
+                let col = if pieno { (0x40, 0x94, 0xff) } else { (0x3a, 0x3f, 0x4b) };
+                let a = su_anello.min(1.0);
+                // sopra il fondo (che è opaco lì)
+                let mix = |f: u8, s: u8| (f as f32 * a + s as f32 * (1.0 - a)) as u8;
+                p = colore((mix(col.0, 0x0d), mix(col.1, 0x11), mix(col.2, 0x17)), 1.0);
+            }
+            px[y * n + x] = p;
+        }
+    }
+    px
+}
+
+#[cfg(test)]
+mod prove {
+    /// Salva l'icona di avanzamento ingrandita in un .bmp (cartella temporanea) per guardarla.
+    #[test]
+    fn disegna_avanzamento() {
+        let n = 24;
+        let viste = [Some(0.0), Some(0.3), Some(0.75), None];
+        let (z, l) = (8usize, 24 * 8 * 4 + 30);
+        let h = n * z;
+        let mut img = vec![0x00303030u32; l * h];
+        for (k, f) in viste.iter().enumerate() {
+            let px = super::pixel_avanzamento(n, *f, 1.0);
+            for y in 0..h {
+                for x in 0..n * z {
+                    let p = px[(y / z) * n + x / z];
+                    let a = (p >> 24) as f32 / 255.0;
+                    let mix = |s: u32| ((((p >> s) & 0xff) as f32) * a + 48.0 * (1.0 - a)) as u32;
+                    img[y * l + k * (n * z + 10) + x] = mix(16) << 16 | mix(8) << 8 | mix(0);
+                }
+            }
+        }
+        let mut b = Vec::new();
+        let dati = (l * h * 4) as u32;
+        b.extend(b"BM");
+        b.extend((54 + dati).to_le_bytes());
+        b.extend([0u8; 4]);
+        b.extend(54u32.to_le_bytes());
+        b.extend(40u32.to_le_bytes());
+        b.extend((l as i32).to_le_bytes());
+        b.extend((-(h as i32)).to_le_bytes());
+        b.extend(1u16.to_le_bytes());
+        b.extend(32u16.to_le_bytes());
+        b.extend([0u8; 24]);
+        for p in img {
+            b.extend(p.to_le_bytes());
+        }
+        std::fs::write(std::env::temp_dir().join("folder_explorer_avanzamento.bmp"), b).unwrap();
+    }
+}
+
+fn migliaia(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, ch) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push('.');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+/// Chiamata dal thread della mappatura: lettura iniziata o finita.
+pub fn avanzamento(acceso: bool) {
+    let v = VASSOIO_GLOBALE.load(Ordering::SeqCst);
+    if v != 0 {
+        unsafe {
+            let _ = PostMessageW(Some(hwnd_da(v)), MSG_AVANZA, WPARAM(acceso as usize), LPARAM(0));
+        }
+    }
+}
+
+/// Ridisegna l'icona di avanzamento e la scritta (ogni 120 ms durante la lettura).
+fn passo_avanzamento(hwnd: HWND) {
+    use crate::sfondo::{ATTESE, DISCO, TROVATE};
+    let (trovate, attese) = (TROVATE.load(Ordering::Relaxed), ATTESE.load(Ordering::Relaxed));
+    let frazione = (attese > 0).then(|| (trovate as f32 / attese as f32).min(0.99));
+    let (vecchia, giro) = AVANZA.with(|a| a.get());
+    let giro = (giro + 0.45) % std::f32::consts::TAU;
+    let icona = icona_avanzamento(frazione, giro);
+    let disco = DISCO.lock().map(|d| d.clone()).unwrap_or_default();
+    let testo = match frazione {
+        Some(f) => format!("Folder Explorer — {} {disco}  {:.0}%", t("sto leggendo", "reading"), f * 100.0),
+        None => format!("Folder Explorer — {} {disco}  {} {}", t("sto leggendo", "reading"), migliaia(trovate), t("cartelle", "folders")),
+    };
+    let mut nid = dati_icona(hwnd);
+    nid.uFlags = NIF_ICON | NIF_TIP;
+    nid.hIcon = icona;
+    let tip: Vec<u16> = testo.encode_utf16().take(127).collect();
+    nid.szTip = [0; 128];
+    nid.szTip[..tip.len()].copy_from_slice(&tip);
+    unsafe {
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &nid);
+        if vecchia != 0 {
+            let _ = DestroyIcon(HICON(vecchia as *mut _));
+        }
+    }
+    AVANZA.with(|a| a.set((icona.0 as isize, giro)));
+}
+
+/// Fine della lettura: torna l'icona normale.
+fn fine_avanzamento(hwnd: HWND) {
+    unsafe {
+        let _ = KillTimer(Some(hwnd), TIMER_AVANZA);
+        let _ = Shell_NotifyIconW(NIM_MODIFY, &dati_icona(hwnd));
+    }
+    let (vecchia, _) = AVANZA.with(|a| a.replace((0, 0.0)));
+    if vecchia != 0 {
+        unsafe {
+            let _ = DestroyIcon(HICON(vecchia as *mut _));
+        }
     }
 }
 
@@ -330,6 +485,23 @@ unsafe extern "system" fn proc_vassoio(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                 format!("{n} cartelle trovate. Tieni premuto {tasto} e premi una lettera.")
             },
         );
+        return LRESULT(0);
+    }
+    if msg == MSG_AVANZA {
+        if wparam.0 == 1 {
+            unsafe { SetTimer(Some(hwnd), TIMER_AVANZA, 120, None) };
+            passo_avanzamento(hwnd);
+        } else {
+            fine_avanzamento(hwnd);
+        }
+        return LRESULT(0);
+    }
+    if msg == WM_TIMER && wparam.0 == TIMER_AVANZA {
+        if crate::sfondo::IN_CORSO.load(Ordering::SeqCst) {
+            passo_avanzamento(hwnd);
+        } else {
+            fine_avanzamento(hwnd);
+        }
         return LRESULT(0);
     }
     if msg == MSG_RIAPRI {
@@ -994,6 +1166,10 @@ pub fn avvia() -> windows::core::Result<()> {
         VASSOIO_GLOBALE.store(v.0 as isize, Ordering::SeqCst);
         TASKBAR_CREATA.with(|t| t.set(RegisterWindowMessageW(w!("TaskbarCreated"))));
         aggiungi_icona(v);
+        // la lettura dei dischi può essere partita prima dell'icona
+        if crate::sfondo::IN_CORSO.load(Ordering::SeqCst) {
+            SetTimer(Some(v), TIMER_AVANZA, 120, None);
+        }
     }
     Ok(())
 }

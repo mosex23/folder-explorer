@@ -70,6 +70,8 @@ fn scansiona(radice: PathBuf) -> Risultato {
                             Err(_) => mie.negate += 1,
                         }
 
+                        // per l'icona di avanzamento vicino all'orologio
+                        crate::sfondo::TROVATE.fetch_add(trovate.len(), std::sync::atomic::Ordering::Relaxed);
                         let mut c = coda.lock().unwrap();
                         c.da_fare.extend(trovate);
                         c.attivi -= 1;

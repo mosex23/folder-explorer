@@ -705,17 +705,19 @@ impl Stato {
         altro.is_none_or(|a| n.x >= a.x)
     }
 
+    fn sotto(&self, n: &Nodo, x: f32, y: f32) -> bool {
+        let (nx, ny) = self.pos(n);
+        let r = (n.rv + 6.0 * self.s).max(13.0 * self.s);
+        (x - nx).powi(2) + (y - ny).powi(2) <= r * r
+    }
+
     fn colpito(&self, x: f32, y: f32) -> Option<u32> {
-        self.nodi
-            .iter()
-            .rev()
-            .filter(|n| n.morte.is_none())
-            .find(|n| {
-                let (nx, ny) = self.pos(n);
-                let r = (n.rv + 6.0 * self.s).max(13.0 * self.s);
-                (x - nx).powi(2) + (y - ny).powi(2) <= r * r
-            })
-            .map(|n| n.id)
+        self.nodi.iter().rev().filter(|n| n.morte.is_none()).find(|n| self.sotto(n, x, y)).map(|n| n.id)
+    }
+
+    /// true se (x, y) cade sul nodo `id` (anche se altri nodi gli stanno sopra)
+    fn colpito_nodo(&self, id: u32, x: f32, y: f32) -> bool {
+        self.nodo(id).is_some_and(|n| n.morte.is_none() && self.sotto(n, x, y))
     }
 
     fn apri(&mut self, id: u32) {
@@ -1080,7 +1082,9 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             }
             WM_LBUTTONDBLCLK => {
                 let (x, y) = xy(lparam);
-                if let Some(id) = st.colpito(x, y) {
+                // le sottocartelle uscite col primo clic nascono sopra il nodo: vale il nodo del primo clic
+                let primo = st.ultimo_clic.filter(|&id| st.colpito_nodo(id, x, y));
+                if let Some(id) = primo.or_else(|| st.colpito(x, y)) {
                     // il primo clic del doppio clic aveva aperto o chiuso il ramo: si rimette com'era
                     if st.ultimo_clic.take() == Some(id) && st.nodo(id).is_some_and(|n| n.tipo != Tipo::Altri) {
                         st.espandi(id);
