@@ -117,16 +117,18 @@ impl Indice {
         }
     }
 
-    /// Le `n` cartelle migliori con quella iniziale: la prima è quella da mettere al centro.
+    /// Le `n` cartelle migliori il cui nome comincia con `prefisso` (senza distinguere maiuscole).
     /// `esclusi`: pezzi di percorso in minuscolo da saltare. Le cartelle sparite da un disco
     /// locale dopo l'ultima mappa si saltano.
-    pub fn cerca<'a>(&'a self, registro: &Registro, lettera: char, n: usize, esclusi: &[String]) -> Vec<(&'a str, u64)> {
-        let l = lettera.to_lowercase().next().unwrap_or(lettera);
+    pub fn cerca<'a>(&'a self, registro: &Registro, prefisso: &str, n: usize, esclusi: &[String]) -> Vec<(&'a str, u64)> {
+        let prefisso = prefisso.to_lowercase();
+        let Some(l) = prefisso.chars().next() else { return Vec::new() };
         let Some(idx) = self.per_lettera.get(&l) else { return Vec::new() };
 
         let mut candidati: Vec<(&str, u64, u64)> = idx
             .iter()
             .map(|&i| self.cartelle[i as usize].as_str())
+            .filter(|p| comincia_con(p, &prefisso))
             .filter(|p| esclusi.is_empty() || !esclusi.iter().any(|e| p.to_lowercase().contains(e.as_str())))
             .map(|p| {
                 let (conteggio, ultimo) = registro
@@ -142,9 +144,22 @@ impl Indice {
     }
 }
 
+/// true se il nome della cartella comincia con `prefisso` (già in minuscolo).
+pub fn comincia_con(p: &str, prefisso: &str) -> bool {
+    nome(p).to_lowercase().starts_with(prefisso)
+}
+
 #[cfg(test)]
 mod prove {
-    use super::Selezione;
+    use super::{Selezione, comincia_con};
+
+    #[test]
+    fn prefissi() {
+        assert!(comincia_con(r"C:\Lavoro\Progetti", "pro"));
+        assert!(comincia_con(r"C:\Lavoro\Progetti", "p"));
+        assert!(!comincia_con(r"C:\Lavoro\Progetti", "pra"));
+        assert!(comincia_con(r"C:\Città", "città"));
+    }
 
     #[test]
     fn dentro_la_selezione() {

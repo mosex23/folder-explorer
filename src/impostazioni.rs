@@ -37,6 +37,8 @@ pub struct Impostazioni {
     pub dischi: String,
     /// false = primo avvio: si apre la finestra di Benvenuto
     pub configurato: bool,
+    /// una volta al giorno chiede a GitHub se c'è una versione nuova
+    pub versioni: bool,
 }
 
 impl Default for Impostazioni {
@@ -51,12 +53,13 @@ impl Default for Impostazioni {
             galleggia: true,
             animazione: 0,
             velocita: 1,
-            intorno: 5,
+            intorno: 6,
             per_clic: 20,
             chiudi_dopo: true,
             escludi: "$Recycle.Bin; System Volume Information".into(),
             dischi: "*".into(),
             configurato: false,
+            versioni: true,
         }
     }
 }
@@ -128,6 +131,7 @@ pub fn da_testo(testo: &str) -> Impostazioni {
                 dubbia = d;
             }
             "configurato" => confermato = si(v),
+            "versioni" => i.versioni = si(v),
             _ => {}
         }
     }
@@ -150,7 +154,7 @@ pub fn da_testo(testo: &str) -> Impostazioni {
 pub fn in_testo(a: &Impostazioni) -> String {
     let sn = |b: bool| if b { "si" } else { "no" };
     format!(
-        "tema={}\ntrasparenza={}\nacrilico={}\ntasto={}\nlingua={}\nscala={}\ngalleggia={}\nanimazione={}\nvelocita={}\nintorno={}\nper_clic={}\nchiudi_dopo={}\nescludi={}\nradici={}\nconfigurato={}\n",
+        "tema={}\ntrasparenza={}\nacrilico={}\ntasto={}\nlingua={}\nscala={}\ngalleggia={}\nanimazione={}\nvelocita={}\nintorno={}\nper_clic={}\nchiudi_dopo={}\nescludi={}\nradici={}\nconfigurato={}\nversioni={}\n",
         a.tema,
         a.trasparenza,
         sn(a.acrilico),
@@ -165,7 +169,8 @@ pub fn in_testo(a: &Impostazioni) -> String {
         sn(a.chiudi_dopo),
         a.escludi,
         a.dischi,
-        sn(a.configurato)
+        sn(a.configurato),
+        sn(a.versioni)
     )
 }
 

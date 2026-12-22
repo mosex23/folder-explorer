@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Folder Explorer — your folders, one key away</title>
-<meta name="description" content="Hold a key, press a letter: a living map of your most used folders appears. Free and open source, for Windows.">
+<meta name="description" content="Hold a key, type the first letters of a folder name: a living map of your most used folders appears. Free and open source, for Windows.">
 <style>
   :root { --bg: #07080b; --panel: #12141a; --line: #23262f; --text: #e9ecf3; --soft: #9aa0ad; --blue: #4094ff; --violet: #b373ff; --teal: #1ad9b8; }
   * { box-sizing: border-box; }
@@ -91,8 +91,8 @@
     <div class="lingue grande"><button data-l="en">English</button><button data-l="it">Italiano</button></div>
     <h1 lang="en">Your folders,<br><em>one key away</em></h1>
     <h1 lang="it">Le tue cartelle,<br><em>a un tasto di distanza</em></h1>
-    <p lang="en">Hold a key and press a letter: a living map of the folders starting with that letter appears on screen, the one you use most in the centre. Click to explore, double-click to open.</p>
-    <p lang="it">Tieni premuto un tasto e premi una lettera: sullo schermo compare una mappa viva delle cartelle che iniziano con quella lettera, al centro quella che usi di più. Clic per esplorare, doppio clic per aprire.</p>
+    <p lang="en">Hold a key and type the first letters of a folder name: the letters appear in the centre and your most used folders starting that way all around. Click to explore, double-click to open.</p>
+    <p lang="it">Tieni premuto un tasto e scrivi le prime lettere del nome di una cartella: al centro le lettere, tutto intorno le cartelle che usi di più che cominciano così. Clic per esplorare, doppio clic per aprire.</p>
     <div class="bottoni">
       <a class="btn pieno" id="scarica" href="#start"><span lang="en">Download for Windows</span><span lang="it">Scarica per Windows</span></a>
       <a class="btn vuoto" id="sorgente" href="#start"><span lang="en">Source code</span><span lang="it">Codice sorgente</span></a>
@@ -108,12 +108,12 @@
 <section id="features">
   <div class="larga">
     <h2><span lang="en">What it does</span><span lang="it">Cosa fa</span></h2>
-    <p class="sotto" lang="en">A tiny program (one exe, no installer, no internet) that lives next to the clock and learns which folders you really use.</p>
-    <p class="sotto" lang="it">Un programma piccolo (un solo exe, niente installazione, niente internet) che sta vicino all'orologio e impara quali cartelle usi davvero.</p>
+    <p class="sotto" lang="en">A tiny program (one exe, no installer, no data collection) that lives next to the clock and learns which folders you really use.</p>
+    <p class="sotto" lang="it">Un programma piccolo (un solo exe, niente installazione, nessuna raccolta dati) che sta vicino all'orologio e impara quali cartelle usi davvero.</p>
     <div class="carte">
       <div class="carta"><h3><span class="pallino" style="color:#4094ff;background:#4094ff"></span><span lang="en">Instant map</span><span lang="it">Mappa istantanea</span></h3>
-        <p lang="en">Key + letter shows the folders with that initial, ranked by how often you open them in File Explorer.</p>
-        <p lang="it">Tasto + lettera mostra le cartelle con quell'iniziale, in ordine di quante volte le apri in Esplora risorse.</p></div>
+        <p lang="en">Key + letters shows the folders whose name starts that way, ranked by how often you open them in File Explorer. Right-click one to pin it first.</p>
+        <p lang="it">Tasto + lettere mostra le cartelle il cui nome comincia così, in ordine di quante volte le apri in Esplora risorse. Tasto destro per fissarne una al primo posto.</p></div>
       <div class="carta"><h3><span class="pallino" style="color:#b373ff;background:#b373ff"></span><span lang="en">Explore in place</span><span lang="it">Esplora sul posto</span></h3>
         <p lang="en">Click a node and its subfolders bloom around it with an animation. The node stays where it is.</p>
         <p lang="it">Clic su un nodo e le sottocartelle sbocciano intorno con un'animazione. Il nodo resta dov'è.</p></div>
@@ -149,8 +149,8 @@
 <section id="themes">
   <div class="larga">
     <h2><span lang="en">Ten themes</span><span lang="it">Dieci temi</span></h2>
-    <p class="sotto" lang="en">The same example map in every theme: the most used folder in the centre, the others with the same letter around it, the parent folders top left, an open branch on the right.</p>
-    <p class="sotto" lang="it">La stessa mappa di esempio in ogni tema: al centro la cartella più usata, intorno le altre con la stessa lettera, in alto a sinistra le cartelle che la contengono, a destra un ramo aperto.</p>
+    <p class="sotto" lang="en">The same example map in every theme: the letter in the centre, the most used folders around it, the path of the folder under the mouse on the left, an open branch at the top.</p>
+    <p class="sotto" lang="it">La stessa mappa di esempio in ogni tema: al centro la lettera, intorno le cartelle più usate, a sinistra il percorso della cartella sotto il mouse, in alto un ramo aperto.</p>
     <div class="galleria" id="temi"></div>
   </div>
 </section>
@@ -174,9 +174,9 @@
         <p lang="en">Reading the drives takes a few minutes; a notification tells you when it is done.</p>
         <p lang="it">La lettura dei dischi dura qualche minuto; un avviso ti dice quando ha finito.</p></div></div>
       <div class="passo"><div>
-        <b lang="en">Hold the key, press a letter</b><b lang="it">Tieni il tasto, premi una lettera</b>
-        <p lang="en">Use your folders as usual: the more you open one, the closer it gets to the centre.</p>
-        <p lang="it">Usa le cartelle come sempre: più ne apri una, più si avvicina al centro.</p></div></div>
+        <b lang="en">Hold the key, type a letter or two</b><b lang="it">Tieni il tasto, scrivi una o due lettere</b>
+        <p lang="en">Use your folders as usual: the more you open one, the sooner it shows up around the letters.</p>
+        <p lang="it">Usa le cartelle come sempre: più ne apri una, prima compare intorno alle lettere.</p></div></div>
     </div>
 
     <div class="foto" style="max-width:660px;margin:32px 0 0;box-shadow:none"><img src="img/welcome.png" alt="Welcome window"></div>
@@ -185,7 +185,9 @@
     <table>
       <tr><th lang="en">Action</th><th lang="it">Azione</th><th lang="en">What happens</th><th lang="it">Cosa succede</th></tr>
       <tr><td><kbd>Caps Lock</kbd> + <span lang="en">letter</span><span lang="it">lettera</span></td>
-        <td lang="en">Shows the map for that letter (another letter switches map)</td><td lang="it">Mostra la mappa di quella lettera (un'altra lettera cambia mappa)</td></tr>
+        <td lang="en">Shows the folders starting with that letter; more letters narrow them down, Backspace removes the last</td><td lang="it">Mostra le cartelle che iniziano con quella lettera; altre lettere le restringono, Backspace toglie l'ultima</td></tr>
+      <tr><td lang="en">Hover</td><td lang="it">Mouse sopra</td><td lang="en">Shows the path the folder lives in, up to the drive</td><td lang="it">Mostra il percorso in cui si trova la cartella, fino al disco</td></tr>
+      <tr><td lang="en">Right-click</td><td lang="it">Tasto destro</td><td lang="en">Pins the folder: always first for its initial</td><td lang="it">Fissa la cartella: sempre per prima con la sua iniziale</td></tr>
       <tr><td lang="en">Click</td><td lang="it">Clic</td><td lang="en">Opens or closes the subfolders</td><td lang="it">Apre o chiude le sottocartelle</td></tr>
       <tr><td lang="en">Double-click</td><td lang="it">Doppio clic</td><td lang="en">Opens the folder in File Explorer</td><td lang="it">Apre la cartella in Esplora risorse</td></tr>
       <tr><td lang="en">Drag</td><td lang="it">Trascina</td><td lang="en">Moves a node and pins it</td><td lang="it">Sposta un nodo e lo ferma lì</td></tr>
@@ -207,7 +209,8 @@
         <tr><td lang="en">Animation (bounce, smooth, elastic, fade, none) and speed</td><td lang="it">Animazione (rimbalzo, morbida, elastica, dissolvenza, nessuna) e velocità</td></tr>
         <tr><td lang="en">Key or combination to hold (Caps Lock, AltGr, F13, Ctrl + Alt…): type it or press ● Record and hit it</td><td lang="it">Tasto o combinazione da tenere (Bloc Maiusc, AltGr, F13, Ctrl + Alt…): scrivilo o premi ● Registra e poi il tasto</td></tr>
         <tr><td lang="en">Italian or English</td><td lang="it">Italiano o inglese</td></tr>
-        <tr><td lang="en">How many folders around the centre, subfolders per click</td><td lang="it">Quante cartelle intorno al centro, sottocartelle per clic</td></tr>
+        <tr><td lang="en">How many folders around the letters, subfolders per click</td><td lang="it">Quante cartelle intorno alle lettere, sottocartelle per clic</td></tr>
+        <tr><td lang="en">Notification when a new version is out (asks GitHub once a day, can be turned off)</td><td lang="it">Avviso quando esce una versione nuova (chiede a GitHub una volta al giorno, si può spegnere)</td></tr>
         <tr><td lang="en">Folders to hide, drives to map, start with Windows</td><td lang="it">Cartelle da nascondere, dischi da mappare, avvio con Windows</td></tr>
       </table>
     </div>
@@ -220,8 +223,8 @@
     <h2>FAQ</h2>
     <div class="carte">
       <div class="carta"><h3 lang="en">Does it send data anywhere?</h3><h3 lang="it">Manda dati da qualche parte?</h3>
-        <p lang="en">No. It never connects to the internet. The map and the usage counts are text files in <code>%LOCALAPPDATA%\FolderExplorer</code>.</p>
-        <p lang="it">No. Non si collega mai a internet. Mappa e conteggi sono file di testo in <code>%LOCALAPPDATA%\FolderExplorer</code>.</p></div>
+        <p lang="en">No. The map and the usage counts are text files in <code>%LOCALAPPDATA%\FolderExplorer</code> and never leave your PC. The only connection is a daily check on GitHub for a newer version, which you can turn off in Options.</p>
+        <p lang="it">No. Mappa e conteggi sono file di testo in <code>%LOCALAPPDATA%\FolderExplorer</code> e non lasciano mai il PC. L'unico collegamento è un controllo al giorno su GitHub per una versione più nuova, che si spegne nelle Opzioni.</p></div>
       <div class="carta"><h3 lang="en">Does it slow down my PC?</h3><h3 lang="it">Rallenta il PC?</h3>
         <p lang="en">The drives are read once a day in the background, skipping links and system junctions. The rest of the time it sleeps.</p>
         <p lang="it">I dischi si leggono una volta al giorno in sottofondo, saltando collegamenti e giunzioni di sistema. Il resto del tempo dorme.</p></div>
@@ -272,16 +275,18 @@ const temi = [
   { en: "Black & white", it: "Bianco e nero", bg: "#0d0d0d", testo: "#f2f2f2", interno: "#0d0d0d", centro: "#ffffff", gen: "#6b6b6b", rami: ["#d9d9d9", "#bdbdbd", "#a3a3a3", "#e8e8e8", "#c4c4c4", "#9a9a9a"], stile: "linea" },
 ];
 
-// mappa di esempio (coordinate su 520 x 320), nomi inventati
-const C = { x: 250, y: 165, r: 40, nome: "Projects" };
+// mappa di esempio (coordinate su 520 x 320), nomi inventati:
+// al centro la lettera, intorno le cartelle più usate, il mouse su Projects mostra il suo percorso
+const C = { x: 262, y: 160, r: 34, nome: "P" };
 const alt = [
-  { x: 395, y: 70, nome: "Papers", i: 0 }, { x: 430, y: 205, nome: "Photos", i: 1 },
-  { x: 305, y: 275, nome: "Playlists", i: 2 }, { x: 150, y: 262, nome: "Personal", i: 3 },
+  { x: 262, y: 52, nome: "Papers", i: 0 }, { x: 405, y: 128, nome: "Photos", i: 1 },
+  { x: 350, y: 252, nome: "Playlists", i: 2 }, { x: 176, y: 252, nome: "Personal", i: 3 },
+  { x: 128, y: 128, nome: "Projects", i: 4 },
 ];
 alt.forEach(a => a.r = 25);
-const gen = [{ x: 175, y: 105, nome: "Work" }, { x: 110, y: 62, nome: "X:\\" }];
-const figliAlt = [{ x: 470, y: 30, nome: "2025" }, { x: 488, y: 88, nome: "Drafts" }, { x: 330, y: 22, nome: "Notes" }];
-const figliC = [{ x: 330, y: 135, nome: "Website" }, { x: 160, y: 168, nome: "Budget" }, { x: 205, y: 222, nome: "Client A" }, { x: 300, y: 205, nome: "Archive" }];
+const sopra = alt[4];
+const gen = [{ x: 74, y: 84, nome: "Work" }, { x: 40, y: 40, nome: "X:\\" }];
+const figliAlt = [{ x: 352, y: 26, nome: "2025" }, { x: 368, y: 66, nome: "Drafts" }, { x: 176, y: 26, nome: "Notes" }];
 
 function svgTema(t, k) {
   const s = [], ns = `g${k}`;
@@ -292,14 +297,22 @@ function svgTema(t, k) {
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), ra = a.r || 5, rb = b.r || 5;
     s.push(`<line x1="${a.x + dx / d * ra}" y1="${a.y + dy / d * ra}" x2="${b.x - dx / d * rb}" y2="${b.y - dy / d * rb}" stroke="${col}" stroke-opacity="${op}" stroke-width="1.2"/>`);
   };
-  const grande = (n, col, centro) => {
-    const r = n.r, glow = t.stile === "neon" ? ` filter="url(#${ns})"` : "";
-    if (t.stile === "pieno") s.push(`<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${col}"/>`);
-    else s.push(`<circle cx="${n.x}" cy="${n.y}" r="${r}" fill="${t.interno}" stroke="${col}" stroke-width="${t.stile === "linea" ? 1.6 : (centro ? 2.8 : 2.2)}"${glow}/>`);
+  const cerchio = (n, col, centro) => {
+    const glow = t.stile === "neon" ? ` filter="url(#${ns})"` : "";
+    if (t.stile === "pieno") s.push(`<circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${col}"/>`);
+    else s.push(`<circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${t.interno}" stroke="${col}" stroke-width="${t.stile === "linea" ? 1.6 : (centro ? 2.8 : 2.2)}"${glow}/>`);
+  };
+  const grande = (n, col) => {
+    const r = n.r;
+    cerchio(n, col, false);
     const ic = t.stile === "pieno" ? t.interno : col, u = r * 0.52, ix = n.x, iy = n.y - r * 0.2;
     s.push(`<rect x="${ix - .5 * u}" y="${iy - .42 * u}" width="${.45 * u}" height="${.22 * u}" rx="${.06 * u}" fill="none" stroke="${ic}" stroke-width="1.3"/>`);
     s.push(`<rect x="${ix - .5 * u}" y="${iy - .28 * u}" width="${u}" height="${.64 * u}" rx="${.08 * u}" fill="${t.stile === "pieno" ? col : t.interno}" stroke="${ic}" stroke-width="1.3"/>`);
-    s.push(`<text x="${n.x}" y="${n.y + r * 0.42}" text-anchor="middle" font-size="${centro ? 11 : 8.5}" font-weight="600" fill="${t.stile === "pieno" ? t.interno : t.testo}">${n.nome}</text>`);
+    s.push(`<text x="${n.x}" y="${n.y + r * 0.42}" text-anchor="middle" font-size="8.5" font-weight="600" fill="${t.stile === "pieno" ? t.interno : t.testo}">${n.nome}</text>`);
+  };
+  const lettere = (n, col) => {
+    cerchio(n, col, true);
+    s.push(`<text x="${n.x}" y="${n.y + 10}" text-anchor="middle" font-size="28" font-weight="300" fill="${t.stile === "pieno" ? t.interno : t.testo}">${n.nome}</text>`);
   };
   const pallino = (n, col, padre) => {
     s.push(`<circle cx="${n.x}" cy="${n.y}" r="5" fill="${col}"/>`);
@@ -307,16 +320,13 @@ function svgTema(t, k) {
     s.push(`<text x="${n.x + (destra ? 9 : -9)}" y="${n.y + 3.5}" text-anchor="${destra ? "start" : "end"}" font-size="9.5" fill="${t.testo}" fill-opacity=".85">${n.nome}</text>`);
   };
   alt.forEach(a => linea(C, a, t.rami[a.i], 0.35));
-  linea(C, gen[0], t.gen); linea(gen[0], gen[1], t.gen);
-  figliC.forEach(f => linea(C, f, t.centro));
+  linea(sopra, gen[0], t.gen); linea(gen[0], gen[1], t.gen);
   figliAlt.forEach(f => linea(alt[0], f, t.rami[0]));
-  gen.forEach((g, i) => pallino(g, t.gen, i === 0 ? C : gen[0]));
-  figliC.forEach(f => pallino(f, t.centro, C));
+  gen.forEach((g, i) => pallino(g, t.gen, i === 0 ? sopra : gen[0]));
   figliAlt.forEach(f => pallino(f, t.rami[0], alt[0]));
-  alt.forEach(a => grande(a, t.rami[a.i], false));
-  grande(C, t.centro, true);
+  alt.forEach(a => grande(a, t.rami[a.i]));
+  lettere(C, t.centro);
   const it = document.body.className === "it";
-  s.push(`<text x="16" y="40" font-size="30" font-weight="300" fill="${t.testo}">P</text>`);
   s.push(`<text x="16" y="306" font-size="9.5" fill="${t.testo}" fill-opacity=".7">X:\\Work\\Projects  ·  ${it ? "aperta 12 volte" : "opened 12 times"}</text>`);
   s.push(`</svg>`);
   return s.join("");

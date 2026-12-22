@@ -51,6 +51,11 @@ static VASSOIO_GLOBALE: AtomicIsize = AtomicIsize::new(0);
 const CMD_OPZIONI: u32 = 1;
 const CMD_INFO: u32 = 2;
 const CMD_CHIUDI: u32 = 3;
+const CMD_VERSIONE: u32 = 4;
+/// Windows: clic sull'avviso dell'icona
+const NIN_BALLOONUSERCLICK: u32 = 0x0405;
+/// true = l'ultimo avviso mostrato è quello della versione nuova (il clic apre la pagina)
+static AVVISO_VERSIONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 const ID_TEMA: i32 = 101;
 const ID_TRASP_TESTO: i32 = 102;
@@ -74,6 +79,7 @@ const ID_BENVENUTO: i32 = 119;
 const ID_ALBERO: i32 = 120;
 const ID_REGISTRA: i32 = 121;
 const ID_CRONOLOGIA: i32 = 122;
+const ID_VERSIONI: i32 = 123;
 /// dal gancio della tastiera: combinazione registrata (wparam)
 pub(crate) const MSG_REGISTRATO: u32 = WM_APP + 30;
 
@@ -366,6 +372,7 @@ pub(crate) fn aggiorna_suggerimento() {
 
 /// Fumetto vicino all'orologio.
 pub(crate) fn fumetto(titolo: &str, testo: &str) {
+    AVVISO_VERSIONE.store(false, Ordering::SeqCst);
     let v = VASSOIO_GLOBALE.load(Ordering::SeqCst);
     if v == 0 {
         return;
@@ -392,6 +399,21 @@ pub fn mappa_pronta(cartelle: usize) {
     }
 }
 
+/// C'è una versione nuova: avviso con clic che porta alla pagina per scaricarla.
+pub fn avviso_versione(versione: &str) {
+    fumetto(
+        &if crate::testi::inglese() { format!("Folder Explorer {versione} is available") } else { format!("È uscito Folder Explorer {versione}") },
+        t("Clic qui per scaricarlo (tasto destro sull'icona → Scarica).", "Click here to download it (right-click the icon → Download)."),
+    );
+    AVVISO_VERSIONE.store(true, Ordering::SeqCst);
+}
+
+fn apri_pagina_versione() {
+    unsafe {
+        windows::Win32::UI::Shell::ShellExecuteW(None, w!("open"), &HSTRING::from(crate::aggiorna::PAGINA), PCWSTR::null(), PCWSTR::null(), windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL);
+    }
+}
+
 /// Chiude Folder Explorer (da qualsiasi finestra).
 pub fn chiudi_programma() {
     let v = VASSOIO_GLOBALE.load(Ordering::SeqCst);
@@ -415,6 +437,10 @@ fn menu(hwnd: HWND) {
         let Ok(m) = CreatePopupMenu() else { return };
         let _ = AppendMenuW(m, MF_STRING, CMD_OPZIONI as usize, &HSTRING::from(t("Opzioni…", "Options…")));
         let _ = AppendMenuW(m, MF_STRING, CMD_INFO as usize, &HSTRING::from(t("Info", "About")));
+        if let Some(v) = crate::aggiorna::NUOVA.lock().ok().and_then(|n| n.clone()) {
+            let voce = if crate::testi::inglese() { format!("Download version {v}…") } else { format!("Scarica la versione {v}…") };
+            let _ = AppendMenuW(m, MF_STRING, CMD_VERSIONE as usize, &HSTRING::from(voce));
+        }
         let _ = AppendMenuW(m, MF_SEPARATOR, 0, PCWSTR::null());
         let _ = AppendMenuW(
             m,
@@ -433,6 +459,7 @@ fn menu(hwnd: HWND) {
         match scelta.0 as u32 {
             CMD_OPZIONI => apri_opzioni(),
             CMD_INFO => info(hwnd),
+            CMD_VERSIONE => apri_pagina_versione(),
             CMD_CHIUDI => {
                 togli_icona(hwnd);
                 PostQuitMessage(0);
@@ -485,6 +512,7 @@ unsafe extern "system" fn proc_vassoio(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
         match (lparam.0 & 0xffff) as u32 {
             WM_RBUTTONUP => menu(hwnd),
             WM_LBUTTONDBLCLK => apri_opzioni(),
+            NIN_BALLOONUSERCLICK if AVVISO_VERSIONE.load(Ordering::SeqCst) => apri_pagina_versione(),
             _ => {}
         }
         return LRESULT(0);
@@ -922,7 +950,7 @@ fn apri_opzioni() {
         campo_tasto(&w, (x2, 70, l2), ID_TASTO, ID_REGISTRA);
         w.scritta(t("Lingua", "Language"), (x2, 112, l2, 20));
         w.elenco(&["Italiano".to_string(), "English".to_string()], en as usize, (x2, 134, l2), ID_LINGUA);
-        w.scritta(t("Cartelle intorno al centro (stessa lettera)", "Folders around the centre (same letter)"), (x2, 176, l2, 20));
+        w.scritta(t("Cartelle intorno alle lettere", "Folders around the letters"), (x2, 176, l2, 20));
         let numeri: Vec<String> = (0..=10).map(|n| n.to_string()).collect();
         w.elenco(&numeri, imp.intorno, (x2, 198, l2), ID_INTORNO);
         w.scritta(t("Sottocartelle mostrate a ogni clic", "Subfolders shown per click"), (x2, 240, l2, 20));
@@ -935,13 +963,19 @@ fn apri_opzioni() {
             (x2, 304, l2, 24),
             ID_CHIUDI_DOPO,
         );
-        w.casella(t("Avvia con Windows", "Start with Windows"), crate::sfondo::avvio_automatico(), (x2, 334, l2, 24), ID_AVVIO);
-        w.controllo(w!("BUTTON"), t("Rifai la mappa adesso", "Rebuild the map now"), BS_PUSHBUTTON | WS_TABSTOP.0, (x2, 374, 180, 32), ID_RIFAI);
+        w.casella(t("Avvia con Windows", "Start with Windows"), crate::sfondo::avvio_automatico(), (x2, 330, l2, 24), ID_AVVIO);
+        w.casella(
+            t("Avvisami delle versioni nuove (chiede a GitHub)", "Tell me about new versions (asks GitHub)"),
+            imp.versioni,
+            (x2, 356, l2, 24),
+            ID_VERSIONI,
+        );
+        w.controllo(w!("BUTTON"), t("Rifai la mappa adesso", "Rebuild the map now"), BS_PUSHBUTTON | WS_TABSTOP.0, (x2, 390, 180, 30), ID_RIFAI);
         w.controllo(
             w!("BUTTON"),
             t("Configurazione iniziale…", "Initial setup…"),
             BS_PUSHBUTTON | WS_TABSTOP.0,
-            (x2 + 190, 374, 180, 32),
+            (x2 + 190, 390, 180, 30),
             ID_BENVENUTO,
         );
 
@@ -1059,6 +1093,10 @@ unsafe extern "system" fn proc_opzioni(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                         impostazioni::cambia(|imp| imp.chiudi_dopo = si);
                     }
                     ID_AVVIO => crate::sfondo::imposta_avvio_automatico(spuntata(ctl)),
+                    ID_VERSIONI => {
+                        let si = spuntata(ctl);
+                        impostazioni::cambia(|imp| imp.versioni = si);
+                    }
                     ID_ESCLUDI if evento == EN_CHANGE => {
                         let mut buf = [0u16; 2048];
                         let n = GetWindowTextW(ctl, &mut buf) as usize;

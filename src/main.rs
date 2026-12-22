@@ -9,10 +9,12 @@
 // niente finestra nera quando si apre con doppio clic
 #![windows_subsystem = "windows"]
 
+mod aggiorna;
 mod albero;
 mod benvenuto;
 mod cerca;
 mod diagramma;
+mod fissate;
 mod impostazioni;
 mod scan;
 mod sfondo;
@@ -54,7 +56,7 @@ fn main() {
             let caricamento = t.elapsed();
             for lettera in args[1].chars() {
                 let t = std::time::Instant::now();
-                let risultati = indice.cerca(&registro, lettera, 6, &[]);
+                let risultati = indice.cerca(&registro, &lettera.to_string(), 6, &[]);
                 let ricerca = t.elapsed();
                 println!("\n[{}]  ricerca in {:.2} ms", lettera.to_uppercase(), ricerca.as_secs_f64() * 1000.0);
                 for (i, (p, c)) in risultati.iter().enumerate() {
@@ -73,6 +75,7 @@ fn main() {
                 return;
             }
             sfondo::avvia();
+            aggiorna::avvia();
             if let Err(e) = diagramma::avvia() {
                 let testo = windows::core::HSTRING::from(format!("{}\n{e}", testi::t("Folder Explorer non è partito:", "Folder Explorer could not start:")));
                 unsafe {
@@ -93,11 +96,12 @@ fn main() {
                 match evento {
                     tasti::Evento::Lettera(l) => {
                         println!("\n[{l}]");
-                        for (i, (p, c)) in indice.cerca(&registro, l, 6, &[]).iter().enumerate() {
+                        for (i, (p, c)) in indice.cerca(&registro, &l.to_string(), 6, &[]).iter().enumerate() {
                             let segno = if i == 0 { "CENTRO" } else { "      " };
                             println!("  {segno} {c:>4}  {p}");
                         }
                     }
+                    tasti::Evento::Indietro => println!("(Backspace)"),
                     tasti::Evento::Rilascio => println!("(Bloc Maiusc lasciato: chiudo)"),
                 }
             }

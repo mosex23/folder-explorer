@@ -1,6 +1,6 @@
 # Folder Explorer
 
-**Open any folder in a second.** Hold <kbd>Caps Lock</kbd>, press a letter, and your most used folders starting with that letter appear as a living node graph. Click to explore, double-click to open.
+**Open any folder in a second.** Hold <kbd>Caps Lock</kbd>, type the first letters of a folder name, and your most used folders starting that way appear as a living node graph. Click to explore, double-click to open.
 
 *[Italiano più sotto](#italiano)* · [Presentation page](docs/index.html)
 
@@ -10,7 +10,8 @@
 
 File Explorer is great for browsing, slow for *going back* to the places you use every day. Folder Explorer learns which folders you open and puts them one keystroke away:
 
-- hold <kbd>Caps Lock</kbd> + <kbd>P</kbd> → **Projects** in the centre, the other folders starting with *P* around it, the path it lives in on one side;
+- hold <kbd>Caps Lock</kbd> + <kbd>P</kbd> → **P** in the centre and around it your most used folders starting with *P*; type <kbd>R</kbd> <kbd>O</kbd> too and only those starting with *PRO* stay;
+- hover a folder → the path it lives in comes out of it, up to the drive;
 - click a node → its subfolders fly out of it, click again → they go back;
 - double-click → the folder opens in File Explorer;
 - release <kbd>Caps Lock</kbd> → the map disappears.
@@ -24,9 +25,11 @@ File Explorer is great for browsing, slow for *going back* to the places you use
 - **Background**: adjustable transparency, or Windows 11 style *acrylic* blur.
 - **5 animations** (Bounce, Smooth, Elastic, Fade, None) at 3 speeds.
 - **Your key**: any key or combination (Caps Lock, AltGr, F13, Ctrl + Alt…): type it or press **● Record** and hit it.
+- **Pinned folders**: right-click a folder on the map and it always comes first for its initial (right-click again to unpin).
 - **Tray icon** with Options, About and Quit; optional start with Windows.
+- **New versions**: once a day it asks GitHub whether a newer release exists and tells you with a notification (can be turned off in Options).
 - **Italian and English** interface (follows Windows by default).
-- **Private**: everything stays on your PC, no network access, no telemetry.
+- **Private**: everything stays on your PC, no telemetry; the only network request is the optional version check above.
 - **Small and fast**: a single native `.exe` (Rust + Direct2D), ~300 000 folders load in about 150 ms.
 
 | Cyberpunk | Sakura |
@@ -51,7 +54,9 @@ Requirements: Windows 10 or 11, 64 bit.
 | Action | What happens |
 |---|---|
 | Hold the key + a letter | the map of the folders starting with that letter appears |
-| Another letter (still holding) | the map changes letter |
+| More letters (still holding) | only the folders starting with those letters stay; <kbd>Backspace</kbd> removes the last one |
+| Hover a folder | the folders it lives in come out of it, up to the drive |
+| Right-click a folder | pins it: it always comes first for its initial (right-click again to unpin) |
 | Click a node | its subfolders come out (max 20, then a "+N more" node); click again to close them |
 | Double-click a node | the folder opens in File Explorer |
 | Drag a node | moves it; it stays where you drop it |
@@ -66,11 +71,11 @@ Requirements: Windows 10 or 11, 64 bit.
 |---|---|
 | Theme (10) | Key or combination to hold down (type it or ● Record) |
 | Background transparency 0–100 % | Language |
-| Acrylic background | Folders around the centre (0–10) |
+| Acrylic background | Folders around the letters (1–10) |
 | Size of nodes and text 70–150 % | Subfolders shown per click |
 | Animation type and speed | Close the map after opening a folder |
-| Gently floating nodes | Start with Windows |
-| | Rebuild the map now · Initial setup… |
+| Gently floating nodes | Start with Windows · Tell me about new versions |
+| | Rebuild the map now · Initial setup… · Clear history |
 | **Drives and folders to map** (tree like File Explorer, tick a whole drive or single folders) | Hide folders whose path contains… |
 
 Settings are saved in `%LOCALAPPDATA%\FolderExplorer\impostazioni.txt`.
@@ -82,9 +87,10 @@ Settings are saved in `%LOCALAPPDATA%\FolderExplorer\impostazioni.txt`.
 | `mappa_C.txt`, `mappa_D.txt`, … | every folder of that drive, one per line |
 | `uso.txt` | `count <TAB> last use (unix) <TAB> path` for each folder you opened |
 | `impostazioni.txt` | your options |
+| `fissate.txt` | pinned folders, one per line |
 
 - **Usage**: every 1.5 s the program reads the folders open in File Explorer windows and tabs (`IShellWindows`) and adds one when a new one appears. Only folders inside the chosen drives and folders are recorded, and only after you press **Start** in the Welcome window. Everything stays on your PC; **Options → Clear history** empties `uso.txt`.
-- **Search**: folders are indexed by the first letter of their name; ranking is opens → last use → depth → path length.
+- **Search**: folders are indexed by the first letter of their name and filtered by the letters typed; pinned folders first, then opens → last use → depth → path length.
 - **Graph**: Win32 window with per-pixel transparency (DWM) drawn with Direct2D/DirectWrite at about 60 fps.
 
 ### Command line (for testing)
@@ -120,13 +126,14 @@ Releases are built automatically by GitHub Actions ([`.github/workflows/release.
 
 # Folder Explorer (italiano)
 
-**Apri qualsiasi cartella in un secondo.** Tieni premuto <kbd>Bloc Maiusc</kbd>, premi una lettera: le cartelle che usi di più con quell'iniziale compaiono come una mappa di nodi che si muove. Clic per esplorare, doppio clic per aprire.
+**Apri qualsiasi cartella in un secondo.** Tieni premuto <kbd>Bloc Maiusc</kbd> e scrivi le prime lettere del nome di una cartella: le cartelle che usi di più che cominciano così compaiono come una mappa di nodi che si muove. Clic per esplorare, doppio clic per aprire.
 
 ## Perché
 
 Esplora risorse va benissimo per cercare, è lento per *tornare* nei posti che usi ogni giorno. Folder Explorer impara quali cartelle apri e le mette a un tasto di distanza:
 
-- <kbd>Bloc Maiusc</kbd> + <kbd>P</kbd> → **Progetti** al centro, intorno le altre cartelle che iniziano per *P*, da un lato il percorso in cui si trova;
+- <kbd>Bloc Maiusc</kbd> + <kbd>P</kbd> → **P** al centro e intorno le cartelle più usate che iniziano per *P*; scrivi anche <kbd>R</kbd> <kbd>O</kbd> e restano solo quelle che iniziano per *PRO*;
+- passi col mouse su una cartella → esce il percorso in cui si trova, fino al disco;
 - clic su un nodo → le sue sottocartelle escono da lui, altro clic → rientrano;
 - doppio clic → la cartella si apre in Esplora risorse;
 - lasci <kbd>Bloc Maiusc</kbd> → la mappa sparisce.
@@ -140,9 +147,11 @@ Esplora risorse va benissimo per cercare, è lento per *tornare* nei posti che u
 - **Sfondo**: trasparenza regolabile, oppure sfocatura *acrilica* come Windows 11.
 - **5 animazioni** (Rimbalzo, Morbida, Elastica, Dissolvenza, Nessuna) a 3 velocità.
 - **Il tuo tasto**: qualsiasi tasto o combinazione (Bloc Maiusc, AltGr, F13, Ctrl + Alt…): scrivilo o premi **● Registra** e poi il tasto.
+- **Cartelle fissate**: tasto destro su una cartella della mappa e compare sempre per prima con la sua iniziale (altro tasto destro per toglierla).
 - **Icona vicino all'orologio** con Opzioni, Info e Chiudi; avvio con Windows a scelta.
+- **Versioni nuove**: una volta al giorno chiede a GitHub se c'è una versione più nuova e lo dice con un avviso (si spegne nelle Opzioni).
 - **Italiano e inglese** (di serie segue la lingua di Windows).
-- **Privato**: tutto resta sul tuo PC, nessun accesso a internet, nessuna raccolta dati.
+- **Privato**: tutto resta sul tuo PC, nessuna raccolta dati; l'unico accesso a internet è il controllo delle versioni qui sopra, che si può spegnere.
 - **Piccolo e veloce**: un solo `.exe` nativo (Rust + Direct2D), circa 300 000 cartelle caricate in 150 ms.
 
 ## Installazione
@@ -163,7 +172,9 @@ Serve Windows 10 o 11 a 64 bit.
 | Azione | Cosa succede |
 |---|---|
 | Tasto tenuto + una lettera | compare la mappa delle cartelle con quell'iniziale |
-| Un'altra lettera (sempre tenendo) | la mappa cambia lettera |
+| Altre lettere (sempre tenendo) | restano solo le cartelle che cominciano con quelle lettere; <kbd>Backspace</kbd> toglie l'ultima |
+| Mouse sopra una cartella | escono le cartelle in cui si trova, fino al disco |
+| Tasto destro su una cartella | la fissa: compare sempre per prima con la sua iniziale (altro tasto destro per toglierla) |
 | Clic su un nodo | escono le sue sottocartelle (al massimo 20, poi un nodo "+N altre"); altro clic per richiuderle |
 | Doppio clic su un nodo | la cartella si apre in Esplora risorse |
 | Trascina un nodo | lo sposti; resta dove lo lasci |
@@ -176,11 +187,11 @@ Serve Windows 10 o 11 a 64 bit.
 |---|---|
 | Tema (10) | Tasto o combinazione da tenere premuti (scritti o con ● Registra) |
 | Trasparenza dello sfondo 0–100 % | Lingua |
-| Sfondo acrilico | Cartelle intorno al centro (0–10) |
+| Sfondo acrilico | Cartelle intorno alle lettere (1–10) |
 | Grandezza di nodi e scritte 70–150 % | Sottocartelle mostrate a ogni clic |
 | Tipo e velocità delle animazioni | Chiudi la mappa dopo aver aperto una cartella |
-| Nodi che galleggiano piano | Avvia con Windows |
-| | Rifai la mappa adesso · Configurazione iniziale… |
+| Nodi che galleggiano piano | Avvia con Windows · Avvisami delle versioni nuove |
+| | Rifai la mappa adesso · Configurazione iniziale… · Cancella la cronologia |
 | **Dischi e cartelle da mappare** (albero come in Esplora risorse: un disco intero o singole cartelle) | Non mostrare le cartelle il cui percorso contiene… |
 
 Le impostazioni stanno in `%LOCALAPPDATA%\FolderExplorer\impostazioni.txt`.
@@ -189,7 +200,8 @@ Le impostazioni stanno in `%LOCALAPPDATA%\FolderExplorer\impostazioni.txt`.
 
 - **Mappa**: un file per disco (`mappa_C.txt`, …) con tutte le cartelle, una per riga.
 - **Uso**: ogni 1,5 s il programma legge le cartelle aperte nelle finestre e schede di Esplora risorse (`IShellWindows`) e conta +1 quando ne compare una nuova (`uso.txt`). Si ricordano solo le cartelle dentro i dischi e le cartelle scelti, e solo dopo aver premuto **Inizia** nel Benvenuto. Resta tutto sul PC; **Opzioni → Cancella la cronologia** svuota `uso.txt`.
-- **Ricerca**: cartelle indicizzate per iniziale del nome; ordine = aperture → ultimo uso → profondità → lunghezza del percorso.
+- **Ricerca**: cartelle indicizzate per iniziale del nome e filtrate con le lettere scritte; prima le fissate, poi aperture → ultimo uso → profondità → lunghezza del percorso.
+- **Fissate**: in `fissate.txt`, un percorso per riga.
 - **Grafica**: finestra Win32 con trasparenza per pixel (DWM), disegnata con Direct2D/DirectWrite a circa 60 fotogrammi al secondo.
 
 ## Compilare

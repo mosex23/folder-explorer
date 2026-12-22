@@ -23,8 +23,10 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::testi::t;
 
 pub enum Evento {
-    /// combinazione tenuta + questa lettera (maiuscola, A-Z)
+    /// combinazione tenuta + questa lettera (maiuscola, A-Z) o cifra (0-9)
     Lettera(char),
+    /// combinazione tenuta + Backspace: togli l'ultima lettera scritta
+    Indietro,
     /// combinazione lasciata
     Rilascio,
 }
@@ -93,6 +95,8 @@ static PREMUTI: AtomicU32 = AtomicU32::new(0);
 /// tasti "normali" della combinazione tenuti nascosti a Windows (un bit per posizione)
 static NASCOSTI: AtomicU32 = AtomicU32::new(0);
 static TENUTO: AtomicBool = AtomicBool::new(false);
+/// lettere e cifre già giù (un bit per tasto da 0x30 a 0x5A): la ripetizione automatica non conta
+static GIU: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static INVIO: OnceLock<Sender<Evento>> = OnceLock::new();
 
 // registrazione dalla finestra Opzioni o Benvenuto
@@ -351,15 +355,21 @@ unsafe extern "system" fn gancio(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
             } else {
                 PREMUTI.fetch_and(!bit, Ordering::SeqCst);
                 if TENUTO.swap(false, Ordering::SeqCst) {
+                    GIU.store(0, Ordering::SeqCst);
                     manda(Evento::Rilascio);
                 }
                 if NASCOSTI.fetch_and(!bit, Ordering::SeqCst) & bit != 0 {
                     return LRESULT(1);
                 }
             }
-        } else if TENUTO.load(Ordering::SeqCst) && (0x41..=0x5A).contains(&vk) {
-            if giu {
-                manda(Evento::Lettera(char::from(vk as u8)));
+        } else if TENUTO.load(Ordering::SeqCst) && (vk == 0x08 || (0x30..=0x39).contains(&vk) || (0x41..=0x5A).contains(&vk)) {
+            let bit = if vk == 0x08 { 0 } else { 1u64 << (vk - 0x30 + 1) };
+            let gia_giu = bit != 0 && GIU.load(Ordering::SeqCst) & bit != 0;
+            if !giu {
+                GIU.fetch_and(!bit, Ordering::SeqCst);
+            } else if !gia_giu {
+                GIU.fetch_or(bit, Ordering::SeqCst);
+                manda(if vk == 0x08 { Evento::Indietro } else { Evento::Lettera(char::from(vk as u8)) });
                 // con Alt o Win tenuti, un tasto "vuoto" evita che si apra il menu o Start al rilascio
                 if comb.iter().any(|&c| matches!(c, 0x12 | 0xA4 | 0x5B | 0x5C)) {
                     unsafe {

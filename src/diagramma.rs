@@ -42,7 +42,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     CS_DBLCLKS, CreateWindowExW, DefWindowProcW, DispatchMessageW, GetCursorPos, GetMessageW, HWND_TOPMOST, IDC_ARROW,
     KillTimer, LoadCursorW, MA_NOACTIVATE, MSG, PostMessageW, RegisterClassW, SW_HIDE, SW_SHOWNOACTIVATE,
     SW_SHOWNORMAL, SWP_NOACTIVATE, SetTimer, SetWindowPos, ShowWindow, TranslateMessage,
-    WM_APP, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_PAINT, WM_TIMER,
+    WM_APP, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEACTIVATE, WM_MOUSEMOVE, WM_PAINT, WM_RBUTTONUP, WM_TIMER,
     WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 use windows::core::{HSTRING, PCWSTR, s, w};
@@ -64,6 +64,8 @@ const MSG_LETTERA: u32 = WM_APP + 1;
 const MSG_RILASCIO: u32 = WM_APP + 2;
 /// sottocartelle lette in sottofondo (wparam = numero della richiesta)
 const MSG_FIGLI: u32 = WM_APP + 3;
+/// Backspace con il tasto tenuto: toglie l'ultima lettera scritta
+const MSG_INDIETRO: u32 = WM_APP + 4;
 
 // ---------- lettura delle sottocartelle in sottofondo ----------
 // Un NAS lento non deve bloccare la mappa: le cartelle si leggono in 4 thread
@@ -187,7 +189,9 @@ struct Grafica {
     testo_grande: IDWriteTextFormat,
     testo_centro: IDWriteTextFormat,
     testo_info: IDWriteTextFormat,
+    /// lettere scritte, al centro (grandi e, se sono tante, più piccole)
     testo_lettera: IDWriteTextFormat,
+    testo_lettera_piccola: IDWriteTextFormat,
 }
 
 struct Stato {
@@ -197,7 +201,12 @@ struct Stato {
     g: Option<Grafica>,
     indice: Indice,
     registro: Registro,
-    lettera: char,
+    /// lettere scritte tenendo il tasto (es. "PRO")
+    prefisso: String,
+    /// cartella di cui si vedono le cartelle superiori (quella su cui è passato il mouse)
+    catena_di: Option<u32>,
+    /// cartelle fissate col tasto destro
+    fissate: Vec<String>,
     nodi: Vec<Nodo>,
     legami: Vec<Legame>,
     prossimo_id: u32,
@@ -339,8 +348,19 @@ impl Stato {
             let testo_grande = formato(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER)?;
             let testo_centro = formato(18.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER)?;
             let testo_info = formato(14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING)?;
-            let testo_lettera = formato(64.0, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_TEXT_ALIGNMENT_LEADING)?;
-            self.g = Some(Grafica { rt, tinta, testo_dx, testo_sx, testo_grande, testo_centro, testo_info, testo_lettera });
+            let testo_lettera = formato(44.0, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            let testo_lettera_piccola = formato(26.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            self.g = Some(Grafica {
+                rt,
+                tinta,
+                testo_dx,
+                testo_sx,
+                testo_grande,
+                testo_centro,
+                testo_info,
+                testo_lettera,
+                testo_lettera_piccola,
+            });
         }
         Ok(())
     }
@@ -459,51 +479,126 @@ impl Stato {
         self.legami.push(Legame { a, b, origine, lunghezza: lunghezza * self.s, debole });
     }
 
-    fn cerca_lettera(&mut self, l: char) {
-        self.lettera = l;
-        self.giro += 1; // le sottocartelle ancora in lettura per la lettera di prima si buttano
+    /// Al centro le lettere scritte, intorno le cartelle che cominciano così:
+    /// prima quelle fissate, poi le più usate.
+    fn cerca_prefisso(&mut self) {
+        self.giro += 1; // le sottocartelle ancora in lettura per le lettere di prima si buttano
         self.attese.clear();
         self.ultima_richiesta.clear();
         self.nodi.clear();
         self.legami.clear();
         self.sopra = None;
-        let trovate: Vec<String> =
-            self.indice.cerca(&self.registro, l, 1 + self.imp.intorno, &self.imp.esclusi()).into_iter().map(|(p, _)| p.to_string()).collect();
-        let Some((primo, altre)) = trovate.split_first() else { return };
+        self.catena_di = None;
+        self.ultimo_clic = None;
+        if self.prefisso.is_empty() {
+            return;
+        }
+        let esclusi = self.imp.esclusi();
+        let pre = self.prefisso.to_lowercase();
+        let fuori = |p: &str| esclusi.iter().any(|e| p.to_lowercase().contains(e.as_str()));
+        let mut trovate: Vec<String> = self
+            .fissate
+            .iter()
+            .filter(|p| cerca::comincia_con(p, &pre) && !fuori(p) && cerca::ancora_li(p))
+            .take(12)
+            .cloned()
+            .collect();
+        let posti = self.imp.intorno.max(1).max(trovate.len());
+        for (p, _) in self.indice.cerca(&self.registro, &self.prefisso, posti, &esclusi) {
+            if trovate.len() >= posti {
+                break;
+            }
+            if !trovate.iter().any(|f| f.to_lowercase() == p.to_lowercase()) {
+                trovate.push(p.to_string());
+            }
+        }
+        if trovate.is_empty() {
+            return;
+        }
         let (cx, cy, s) = (self.l / 2.0, self.h / 2.0, self.s);
-
-        let c = self.aggiungi(primo.clone(), etichetta(primo), Tipo::Centro, self.tema().centro, cx, cy, None);
+        let c = self.aggiungi(String::new(), self.prefisso.clone(), Tipo::Centro, self.tema().centro, cx, cy, None);
         if let Some(n) = self.nodo_mut(c) {
             n.fisso = true;
         }
-
-        // le altre 5 a corona (a destra e in basso; i genitori vanno in alto a sinistra)
-        for (i, p) in altre.iter().enumerate() {
-            let a = -0.6 + i as f32 * 0.75;
-            let (x, y) = (cx + a.cos() * 280.0 * s, cy + a.sin() * 280.0 * s);
+        // le cartelle tutto intorno, a partire dall'alto in senso orario
+        let k = trovate.len() as f32;
+        for (i, p) in trovate.iter().enumerate() {
+            let a = -std::f32::consts::FRAC_PI_2 + std::f32::consts::TAU * i as f32 / k;
+            let (x, y) = (cx + a.cos() * 270.0 * s, cy + a.sin() * 230.0 * s);
             let id = self.aggiungi(p.clone(), etichetta(p), Tipo::Alternativa, self.tema().rami[i % 6], x, y, None);
             if let Some(n) = self.nodo_mut(id) {
-                n.nascita = -(i as f32 + 1.0) * 0.06;
+                n.nascita = -(i as f32 + 1.0) * 0.05;
             }
-            self.lega(c, id, None, 170.0, true);
+            self.lega(c, id, None, 150.0, true);
         }
+    }
 
-        // catena dei genitori verso l'alto a sinistra
-        let mut prec = c;
-        for (k, p) in genitori(primo).into_iter().enumerate() {
-            let kf = k as f32 + 1.0;
-            let id = self.aggiungi(p.clone(), etichetta(&p), Tipo::Genitore, self.tema().genitori, cx - 130.0 * kf * s, cy - 60.0 * kf * s, None);
-            if let Some(n) = self.nodo_mut(id) {
-                n.nascita = -kf * 0.05;
-            }
-            self.lega(prec, id, None, 80.0, false);
-            prec = id;
+    /// Passando col mouse su una cartella intorno al centro escono le sue cartelle superiori
+    /// fino al disco (quelle della cartella di prima spariscono).
+    fn mostra_catena(&mut self, id: u32) {
+        if self.catena_di == Some(id) {
+            return;
         }
+        let vecchi: Vec<u32> = self.nodi.iter().filter(|n| n.tipo == Tipo::Genitore && n.morte.is_none()).map(|n| n.id).collect();
+        for &v in &vecchi {
+            self.richiudi(v); // anche le sottocartelle aperte da una cartella della catena
+            if let Some(n) = self.nodo_mut(v) {
+                n.morte = Some(0.0);
+            }
+        }
+        self.legami.retain(|l| !vecchi.contains(&l.a) && !vecchi.contains(&l.b));
+        let Some(n) = self.nodo(id) else { return };
+        let (fx, fy, percorso) = (n.x, n.y, n.percorso.clone());
+        // la cartella resta ferma dov'è, così il mouse non la perde
+        if let Some(n) = self.nodo_mut(id) {
+            n.fisso = true;
+            n.vx = 0.0;
+            n.vy = 0.0;
+        }
+        self.catena_di = Some(id);
+        let (cx, cy, s) = (self.l / 2.0, self.h / 2.0, self.s);
+        let a = (fy - cy).atan2(fx - cx); // verso fuori, lontano dal centro
+        let mut prec = id;
+        for (k, p) in genitori(&percorso).into_iter().enumerate() {
+            if let Some(gia) = self.cerca_percorso(&p) {
+                self.lega(prec, gia, None, 80.0, false); // c'è già sulla mappa: solo la linea
+                break;
+            }
+            let kf = k as f32 + 1.0;
+            let ak = a + 0.12 * kf;
+            let (x, y) = (fx + ak.cos() * (30.0 + 55.0 * kf) * s, fy + ak.sin() * (30.0 + 55.0 * kf) * s);
+            let g = self.aggiungi(p.clone(), etichetta(&p), Tipo::Genitore, self.tema().genitori, x, y, None);
+            if let Some(n) = self.nodo_mut(g) {
+                n.nascita = -kf * 0.04;
+            }
+            self.lega(prec, g, None, 55.0, false);
+            prec = g;
+        }
+    }
+
+    /// Tasto destro: fissa la cartella (compare sempre per prima con il suo inizio) o la toglie.
+    fn fissa(&mut self, id: u32) {
+        let Some(n) = self.nodo(id).filter(|n| !matches!(n.tipo, Tipo::Centro | Tipo::Altri)) else { return };
+        let p = n.percorso.clone();
+        let ora = crate::fissate::cambia(&p);
+        self.fissate = crate::fissate::carica();
+        let iniziale: String = cerca::nome(&p).chars().take(1).flat_map(char::to_uppercase).collect();
+        let testo = if ora {
+            format!("{}: {} {iniziale}", etichetta(&p), t("fissata, compare sempre per prima con", "pinned, always shown first with"))
+        } else {
+            format!("{}: {}", etichetta(&p), t("non più fissata", "unpinned"))
+        };
+        self.avviso = Some((testo, Instant::now()));
+    }
+
+    fn fissata(&self, p: &str) -> bool {
+        let p = p.to_lowercase();
+        self.fissate.iter().any(|f| f.to_lowercase() == p)
     }
 
     /// Clic: fa uscire le sottocartelle dal nodo, o le richiude.
     fn espandi(&mut self, id: u32) {
-        let Some(n) = self.nodo(id) else { return };
+        let Some(n) = self.nodo(id).filter(|n| n.tipo != Tipo::Centro) else { return };
         if n.tipo == Tipo::Altri {
             let (origine, gia) = (n.origine, n.gia_mostrati);
             let (x, y) = (n.x, n.y);
@@ -742,6 +837,12 @@ impl Stato {
     /// Nodi collegati a quello sotto il mouse (lui compreso).
     fn vicini(&self, id: u32) -> HashSet<u32> {
         let mut v: HashSet<u32> = HashSet::from([id]);
+        // la catena delle cartelle superiori si accende tutta insieme alla sua cartella
+        let in_catena = self.catena_di == Some(id) || self.nodo(id).is_some_and(|n| n.tipo == Tipo::Genitore);
+        if in_catena {
+            v.extend(self.catena_di);
+            v.extend(self.nodi.iter().filter(|n| n.tipo == Tipo::Genitore && n.morte.is_none()).map(|n| n.id));
+        }
         for l in &self.legami {
             if l.a == id {
                 v.insert(l.b);
@@ -821,7 +922,7 @@ impl Stato {
 
     fn apri(&mut self, id: u32) {
         let Some(n) = self.nodo(id) else { return };
-        if n.tipo == Tipo::Altri {
+        if matches!(n.tipo, Tipo::Altri | Tipo::Centro) {
             return;
         }
         let percorso = n.percorso.clone();
@@ -871,15 +972,8 @@ impl Stato {
             rt.BeginDraw();
             rt.Clear(Some(&sfondo));
 
-            // lettera grande in alto a sinistra
-            tinta.SetColor(&rgba(tx, 0.85 * tutto));
-            testo(
-                &self.lettera.to_string(),
-                &g.testo_lettera,
-                D2D_RECT_F { left: 48.0 * s, top: 24.0 * s, right: 400.0 * s, bottom: 110.0 * s },
-            );
             tinta.SetColor(&rgba(tx, 0.5 * tutto));
-            testo("Folder Explorer", &g.testo_info, D2D_RECT_F { left: 52.0 * s, top: 108.0 * s, right: 400.0 * s, bottom: 132.0 * s });
+            testo("Folder Explorer", &g.testo_info, D2D_RECT_F { left: 52.0 * s, top: 40.0 * s, right: 400.0 * s, bottom: 64.0 * s });
 
             if self.nodi.is_empty() {
                 tinta.SetColor(&rgba(tx, 0.8 * tutto));
@@ -890,6 +984,8 @@ impl Stato {
                             "No drive chosen: right-click the icon next to the clock → Options",
                         )
                         .to_string()
+                    } else if self.prefisso.is_empty() {
+                        t("Scrivi l'inizio del nome di una cartella", "Type the beginning of a folder name").to_string()
                     } else if self.indice.totale() == 0 {
                         t(
                             "Sto leggendo i dischi per la prima volta: riprova tra qualche minuto",
@@ -897,7 +993,7 @@ impl Stato {
                         )
                         .to_string()
                     } else {
-                        format!("{} {}", t("Nessuna cartella con la lettera", "No folder starting with"), self.lettera)
+                        format!("{} {}", t("Nessuna cartella che comincia con", "No folder starting with"), self.prefisso)
                     },
                     &g.testo_centro,
                     D2D_RECT_F { left: 0.0, top: self.h / 2.0 - 20.0 * s, right: self.l, bottom: self.h / 2.0 + 20.0 * s },
@@ -970,6 +1066,21 @@ impl Stato {
                         rt.DrawEllipse(&cerchio(x, y, r), tinta, spessore * s, None);
                     }
 
+                    if n.tipo == Tipo::Centro {
+                        // le lettere scritte
+                        let f = if n.etichetta.chars().count() <= 3 { &g.testo_lettera } else { &g.testo_lettera_piccola };
+                        tinta.SetColor(&rgba(if pieno { interno } else { tx }, o));
+                        testo(&n.etichetta, f, D2D_RECT_F { left: x - r * 0.9, top: y - r * 0.6, right: x + r * 0.9, bottom: y + r * 0.6 });
+                        continue;
+                    }
+                    // fissata: pallino pieno in alto a destra
+                    if self.fissata(&n.percorso) {
+                        tinta.SetColor(&rgba(tx, o));
+                        rt.FillEllipse(&cerchio(x + r * 0.72, y - r * 0.72, 5.5 * s), tinta);
+                        tinta.SetColor(&rgba(c, o));
+                        rt.DrawEllipse(&cerchio(x + r * 0.72, y - r * 0.72, 5.5 * s), tinta, 1.5 * s, None);
+                    }
+
                     // icona cartella
                     let segno = if pieno { interno } else { c };
                     let u = r * 0.52;
@@ -1023,6 +1134,19 @@ impl Stato {
                 let svanisce = (2.5 - quando.elapsed().as_secs_f32()).min(1.0);
                 tinta.SetColor(&colore(1.0, 0.78, 0.35, svanisce * tutto));
                 testo(a, &g.testo_info, riga_info);
+            } else if let Some(n) = info.filter(|n| n.tipo == Tipo::Centro) {
+                let quante = self.nodi.iter().filter(|x| x.tipo == Tipo::Alternativa).count();
+                tinta.SetColor(&rgba(tx, 0.85 * tutto));
+                testo(
+                    &format!(
+                        "{quante} {} «{}»     ·     {}",
+                        t("cartelle più usate che cominciano con", "most used folders starting with"),
+                        n.etichetta,
+                        t("scrivi altre lettere per restringere, Backspace per tornare indietro", "type more letters to narrow down, Backspace to go back")
+                    ),
+                    &g.testo_info,
+                    riga_info,
+                );
             } else if let Some(n) = info.filter(|n| n.tipo != Tipo::Altri) {
                 let aperture = self.registro.get(&n.percorso.to_lowercase()).map(|v| v.conteggio).unwrap_or(0);
                 tinta.SetColor(&rgba(tx, 0.85 * tutto));
@@ -1035,9 +1159,10 @@ impl Stato {
             tinta.SetColor(&rgba(tx, 0.5 * tutto));
             testo(
                 &format!(
-                    "{}     ·     {}     ·     {}     ·     {} {}: {}",
+                    "{}     ·     {}     ·     {}     ·     {}     ·     {} {}: {}",
                     t("clic: apri il ramo", "click: open the branch"),
                     t("doppio clic: apri la cartella", "double-click: open the folder"),
+                    t("tasto destro: fissa", "right-click: pin"),
                     t("trascina: sposta", "drag: move"),
                     t("lascia", "release"),
                     tasti::nome(),
@@ -1116,7 +1241,7 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         let Ok(mut st) = st.try_borrow_mut() else { return None };
         let Some(st) = st.as_mut() else { return None };
         match msg {
-            MSG_LETTERA => {
+            MSG_LETTERA | MSG_INDIETRO => {
                 let l = char::from_u32(wparam.0 as u32).unwrap_or('?');
                 st.registro = uso::carica(); // aperture aggiornate dal registro d'uso
                 // indice rifatto in sottofondo dopo una mappa nuova (qui non si aspetta mai)
@@ -1127,8 +1252,14 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 st.indice.aggiungi_registro(&st.registro);
                 if !st.visibile() {
                     st.mostra();
+                    st.prefisso.clear(); // mappa appena aperta: si ricomincia a scrivere
                 }
-                st.cerca_lettera(l);
+                if msg == MSG_INDIETRO {
+                    st.prefisso.pop();
+                } else if st.prefisso.chars().count() < 30 {
+                    st.prefisso.push(l);
+                }
+                st.cerca_prefisso();
                 ridisegna(hwnd);
                 Some(LRESULT(0))
             }
@@ -1178,6 +1309,9 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                     let nuovo = st.colpito(x, y);
                     if nuovo != st.sopra {
                         st.sopra = nuovo;
+                        if let Some(id) = nuovo.filter(|&id| st.nodo(id).is_some_and(|n| n.tipo == Tipo::Alternativa)) {
+                            st.mostra_catena(id);
+                        }
                         st.aggiorna_luci();
                     }
                 }
@@ -1214,6 +1348,13 @@ unsafe extern "system" fn finestra(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                         st.espandi(id);
                     }
                     st.apri(id);
+                }
+                Some(LRESULT(0))
+            }
+            WM_RBUTTONUP => {
+                let (x, y) = xy(lparam);
+                if let Some(id) = st.colpito(x, y) {
+                    st.fissa(id);
                 }
                 Some(LRESULT(0))
             }
@@ -1281,7 +1422,9 @@ pub fn avvia() -> windows::core::Result<()> {
                 g: None,
                 indice,
                 registro,
-                lettera: ' ',
+                prefisso: String::new(),
+                catena_di: None,
+                fissate: crate::fissate::carica(),
                 nodi: Vec::new(),
                 legami: Vec::new(),
                 prossimo_id: 1,
@@ -1311,6 +1454,7 @@ pub fn avvia() -> windows::core::Result<()> {
             for e in rx {
                 let (m, wp) = match e {
                     tasti::Evento::Lettera(c) => (MSG_LETTERA, c as usize),
+                    tasti::Evento::Indietro => (MSG_INDIETRO, 0),
                     tasti::Evento::Rilascio => (MSG_RILASCIO, 0),
                 };
                 let _ = PostMessageW(Some(HWND(h as *mut _)), m, WPARAM(wp), LPARAM(0));

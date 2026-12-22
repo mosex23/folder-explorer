@@ -110,11 +110,11 @@ fn crea() {
         w.titolo(t("Benvenuto in Folder Explorer", "Welcome to Folder Explorer"), (x1, 16, 600, 24));
         w.scritta(
             t(
-                "Tieni premuto un tasto e premi una lettera: compare la mappa delle cartelle che iniziano \
-                 con quella lettera. Scegli come usarlo; tutto si può cambiare dopo nelle Opzioni \
-                 (tasto destro sull'icona vicino all'orologio).",
-                "Hold a key and press a letter: a map of the folders starting with that letter appears. \
-                 Choose how to use it; everything can be changed later in Options \
+                "Tieni premuto un tasto e scrivi l'inizio del nome di una cartella: intorno alle lettere \
+                 compaiono le cartelle più usate che cominciano così. Tutto si può cambiare dopo nelle \
+                 Opzioni (tasto destro sull'icona vicino all'orologio).",
+                "Hold a key and type the beginning of a folder name: your most used folders starting \
+                 that way appear around the letters. Everything can be changed later in Options \
                  (right-click the icon next to the clock).",
             ),
             (x1, 46, 600, 60),
