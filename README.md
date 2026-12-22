@@ -72,7 +72,7 @@ Requirements: Windows 10 or 11, 64 bit.
 | Theme (10) | Key or combination to hold down (type it or ● Record) |
 | Background transparency 0–100 % | Language |
 | Acrylic background | Folders around the letters (1–10) |
-| Size of nodes and text 70–150 % | Subfolders shown per click |
+| Node size 70–200 % · text size 70–150 % (bigger nodes fit longer names) | Subfolders shown per click |
 | Animation type and speed | Close the map after opening a folder |
 | Gently floating nodes | Start with Windows · Tell me about new versions |
 | | Rebuild the map now · Initial setup… · Clear history |
@@ -188,7 +188,7 @@ Serve Windows 10 o 11 a 64 bit.
 | Tema (10) | Tasto o combinazione da tenere premuti (scritti o con ● Registra) |
 | Trasparenza dello sfondo 0–100 % | Lingua |
 | Sfondo acrilico | Cartelle intorno alle lettere (1–10) |
-| Grandezza di nodi e scritte 70–150 % | Sottocartelle mostrate a ogni clic |
+| Grandezza dei nodi 70–200 % · delle scritte 70–150 % (nodi più grandi = nomi più lunghi) | Sottocartelle mostrate a ogni clic |
 | Tipo e velocità delle animazioni | Chiudi la mappa dopo aver aperto una cartella |
 | Nodi che galleggiano piano | Avvia con Windows · Avvisami delle versioni nuove |
 | | Rifai la mappa adesso · Configurazione iniziale… · Cancella la cronologia |

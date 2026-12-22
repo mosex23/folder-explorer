@@ -80,6 +80,8 @@ const ID_ALBERO: i32 = 120;
 const ID_REGISTRA: i32 = 121;
 const ID_CRONOLOGIA: i32 = 122;
 const ID_VERSIONI: i32 = 123;
+const ID_SCRITTE_TESTO: i32 = 124;
+const ID_SCRITTE: i32 = 125;
 /// dal gancio della tastiera: combinazione registrata (wparam)
 pub(crate) const MSG_REGISTRATO: u32 = WM_APP + 30;
 
@@ -576,7 +578,11 @@ fn scritta_trasparenza(v: u32) -> String {
 }
 
 fn scritta_scala(v: u32) -> String {
-    format!("{}: {v}%", t("Grandezza di nodi e scritte", "Size of nodes and text"))
+    format!("{}: {v}%", t("Grandezza dei nodi", "Size of the nodes"))
+}
+
+fn scritta_scritte(v: u32) -> String {
+    format!("{}: {v}%", t("Grandezza delle scritte", "Size of the text"))
 }
 
 pub(crate) struct Finestra {
@@ -932,16 +938,19 @@ fn apri_opzioni() {
         w.elenco(&temi, imp.tema, (x1, 70, l1), ID_TEMA);
         w.controllo(w!("STATIC"), &scritta_trasparenza(imp.trasparenza), 0, (x1, 112, l1, 20), ID_TRASP_TESTO);
         w.barra(0, 100, 10, imp.trasparenza, (x1 - 6, 134, l1 + 12, 32), ID_TRASP);
-        w.casella(t("Sfondo acrilico (sfocato)", "Acrylic background (blurred)"), imp.acrilico, (x1, 172, l1, 24), ID_ACRILICO);
-        w.controllo(w!("STATIC"), &scritta_scala(imp.scala), 0, (x1, 208, l1, 20), ID_SCALA_TESTO);
-        w.barra(70, 150, 10, imp.scala, (x1 - 6, 230, l1 + 12, 32), ID_SCALA);
-        w.scritta(t("Animazione delle cartelle che compaiono", "Animation of appearing folders"), (x1, 272, l1, 20));
+        w.casella(t("Sfondo acrilico (sfocato)", "Acrylic background (blurred)"), imp.acrilico, (x1, 168, l1, 24), ID_ACRILICO);
+        w.controllo(w!("STATIC"), &scritta_scala(imp.scala), 0, (x1, 198, l1, 20), ID_SCALA_TESTO);
+        w.barra(70, 200, 10, imp.scala, (x1 - 6, 218, l1 + 12, 30), ID_SCALA);
+        w.controllo(w!("STATIC"), &scritta_scritte(imp.scala_testo), 0, (x1, 252, l1, 20), ID_SCRITTE_TESTO);
+        w.barra(70, 150, 10, imp.scala_testo, (x1 - 6, 272, l1 + 12, 30), ID_SCRITTE);
+        let mezza = (l1 - 10) / 2;
+        w.scritta(t("Animazione", "Animation"), (x1, 308, mezza, 20));
         let anim: Vec<String> = ANIMAZIONI.iter().map(|a| if en { a.1 } else { a.0 }.to_string()).collect();
-        w.elenco(&anim, imp.animazione, (x1, 294, l1), ID_ANIMAZIONE);
-        w.scritta(t("Velocità delle animazioni", "Animation speed"), (x1, 336, l1, 20));
+        w.elenco(&anim, imp.animazione, (x1, 330, mezza), ID_ANIMAZIONE);
+        w.scritta(t("Velocità", "Speed"), (x1 + mezza + 10, 308, mezza, 20));
         let vel: Vec<String> = VELOCITA.iter().map(|v| if en { v.1 } else { v.0 }.to_string()).collect();
-        w.elenco(&vel, imp.velocita, (x1, 358, l1), ID_VELOCITA);
-        w.casella(t("Nodi che galleggiano piano", "Gently floating nodes"), imp.galleggia, (x1, 398, l1, 24), ID_GALLEGGIA);
+        w.elenco(&vel, imp.velocita, (x1 + mezza + 10, 330, mezza), ID_VELOCITA);
+        w.casella(t("Nodi che galleggiano piano", "Gently floating nodes"), imp.galleggia, (x1, 372, l1, 24), ID_GALLEGGIA);
 
         // ----- colonna destra: comportamento -----
         let (x2, l2) = (420, 370);
@@ -1145,9 +1154,14 @@ unsafe extern "system" fn proc_opzioni(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
                 let barra = HWND(lparam.0 as *mut _);
                 let v = SendMessageW(barra, TBM_GETPOS, None, None).0.max(0) as u32;
                 if GetDlgItem(Some(hwnd), ID_SCALA).is_ok_and(|b| b == barra) {
-                    impostazioni::cambia(|imp| imp.scala = v.clamp(70, 150));
+                    impostazioni::cambia(|imp| imp.scala = v.clamp(70, 200));
                     if let Ok(s) = GetDlgItem(Some(hwnd), ID_SCALA_TESTO) {
                         let _ = SetWindowTextW(s, &HSTRING::from(scritta_scala(v)));
+                    }
+                } else if GetDlgItem(Some(hwnd), ID_SCRITTE).is_ok_and(|b| b == barra) {
+                    impostazioni::cambia(|imp| imp.scala_testo = v.clamp(70, 150));
+                    if let Ok(s) = GetDlgItem(Some(hwnd), ID_SCRITTE_TESTO) {
+                        let _ = SetWindowTextW(s, &HSTRING::from(scritta_scritte(v)));
                     }
                 } else {
                     impostazioni::cambia(|imp| imp.trasparenza = v.min(100));

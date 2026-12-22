@@ -24,7 +24,7 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT,
     DWRITE_FONT_WEIGHT_LIGHT, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_MEASURING_MODE_NATURAL,
     DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT, DWRITE_TEXT_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_LEADING,
-    DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_NO_WRAP,
+    DWRITE_TEXT_ALIGNMENT_TRAILING, DWRITE_TRIMMING, DWRITE_TRIMMING_GRANULARITY_CHARACTER, DWRITE_WORD_WRAPPING_EMERGENCY_BREAK, DWRITE_WORD_WRAPPING_NO_WRAP,
     DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat,
 };
 use windows::Win32::Graphics::Gdi::{
@@ -229,7 +229,10 @@ struct Stato {
     giro: u64,
     l: f32,
     h: f32,
+    /// grandezza dei nodi (dpi dello schermo × scelta nelle Opzioni)
     s: f32,
+    /// grandezza delle scritte
+    st: f32,
 }
 
 thread_local! {
@@ -332,7 +335,7 @@ impl Stato {
                     peso,
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
-                    dim * self.s,
+                    dim * self.st,
                     w!("it-it"),
                 )?;
                 f.SetTextAlignment(allinea)?;
@@ -346,6 +349,8 @@ impl Stato {
             let testo_dx = formato(14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING)?;
             let testo_sx = formato(14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING)?;
             let testo_grande = formato(14.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER)?;
+            // dentro i cerchi il nome va a capo (anche spezzando una parola lunga): più grande il nodo, più testo ci sta
+            testo_grande.SetWordWrapping(DWRITE_WORD_WRAPPING_EMERGENCY_BREAK)?;
             let testo_centro = formato(18.0, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER)?;
             let testo_info = formato(14.0, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_LEADING)?;
             let testo_lettera = formato(44.0, DWRITE_FONT_WEIGHT_LIGHT, DWRITE_TEXT_ALIGNMENT_CENTER)?;
@@ -378,7 +383,9 @@ impl Stato {
             self.l = (right - left) as f32;
             self.h = (bottom - top) as f32;
             self.imp = impostazioni::leggi();
-            self.s = GetDpiForWindow(self.hwnd) as f32 / 96.0 * self.imp.scala as f32 / 100.0;
+            let dpi = GetDpiForWindow(self.hwnd) as f32 / 96.0;
+            self.s = dpi * self.imp.scala as f32 / 100.0;
+            self.st = dpi * self.imp.scala_testo as f32 / 100.0;
             if let Err(e) = self.crea_grafica() {
                 eprintln!("Errore grafica: {e}");
             }
@@ -956,6 +963,7 @@ impl Stato {
     fn disegna(&self) -> bool {
         let Some(g) = &self.g else { return true };
         let s = self.s;
+        let st = self.st;
         let tutto = self.comparsa;
         let tema = self.tema();
         let opaco = 1.0 - self.imp.trasparenza as f32 / 100.0;
@@ -973,7 +981,7 @@ impl Stato {
             rt.Clear(Some(&sfondo));
 
             tinta.SetColor(&rgba(tx, 0.5 * tutto));
-            testo("Folder Explorer", &g.testo_info, D2D_RECT_F { left: 52.0 * s, top: 40.0 * s, right: 400.0 * s, bottom: 64.0 * s });
+            testo("Folder Explorer", &g.testo_info, D2D_RECT_F { left: 52.0 * st, top: 40.0 * st, right: 400.0 * st, bottom: 64.0 * st });
 
             if self.nodi.is_empty() {
                 tinta.SetColor(&rgba(tx, 0.8 * tutto));
@@ -996,7 +1004,7 @@ impl Stato {
                         format!("{} {}", t("Nessuna cartella che comincia con", "No folder starting with"), self.prefisso)
                     },
                     &g.testo_centro,
-                    D2D_RECT_F { left: 0.0, top: self.h / 2.0 - 20.0 * s, right: self.l, bottom: self.h / 2.0 + 20.0 * s },
+                    D2D_RECT_F { left: 0.0, top: self.h / 2.0 - 20.0 * st, right: self.l, bottom: self.h / 2.0 + 20.0 * st },
                 );
             }
 
@@ -1105,8 +1113,10 @@ impl Stato {
                     // nome dentro il cerchio
                     let f = if n.tipo == Tipo::Centro { &g.testo_centro } else { &g.testo_grande };
                     tinta.SetColor(&rgba(if pieno { interno } else { tx }, o));
-                    let ty = y + r * 0.38;
-                    testo(&n.etichetta, f, D2D_RECT_F { left: x - r * 0.86, top: ty - 11.0 * s, right: x + r * 0.86, bottom: ty + 11.0 * s });
+                    // sotto l'icona: una riga se ci sta, altrimenti due (il resto con "…")
+                    let alto = (r * 0.78).min(2.0 * 19.0 * self.st);
+                    let ty = y + r * 0.1;
+                    testo(&n.etichetta, f, D2D_RECT_F { left: x - r * 0.8, top: ty, right: x + r * 0.8, bottom: ty + alto });
                 } else {
                     // pallino in tinta unita, nome di fianco
                     tinta.SetColor(&rgba(c, o));
@@ -1118,18 +1128,18 @@ impl Stato {
                     let alfa = if sopra { 1.0 } else { 0.82 };
                     tinta.SetColor(&rgba(tx, alfa * o * k.min(1.0)));
                     let gap = r + 7.0 * s;
-                    let larg = 240.0 * s;
+                    let larg = 240.0 * st;
                     if self.nome_a_destra(n) {
-                        testo(&n.etichetta, &g.testo_dx, D2D_RECT_F { left: x + gap, top: y - 10.0 * s, right: x + gap + larg, bottom: y + 10.0 * s });
+                        testo(&n.etichetta, &g.testo_dx, D2D_RECT_F { left: x + gap, top: y - 10.0 * st, right: x + gap + larg, bottom: y + 10.0 * st });
                     } else {
-                        testo(&n.etichetta, &g.testo_sx, D2D_RECT_F { left: x - gap - larg, top: y - 10.0 * s, right: x - gap, bottom: y + 10.0 * s });
+                        testo(&n.etichetta, &g.testo_sx, D2D_RECT_F { left: x - gap - larg, top: y - 10.0 * st, right: x - gap, bottom: y + 10.0 * st });
                     }
                 }
             }
 
             // in basso: percorso del nodo sotto il mouse (o del centro) e istruzioni
             let info = self.sopra.and_then(|id| self.nodo(id)).or(self.nodi.first());
-            let riga_info = D2D_RECT_F { left: 52.0 * s, top: self.h - 78.0 * s, right: self.l - 52.0 * s, bottom: self.h - 52.0 * s };
+            let riga_info = D2D_RECT_F { left: 52.0 * st, top: self.h - 78.0 * st, right: self.l - 52.0 * st, bottom: self.h - 52.0 * st };
             if let Some((a, quando)) = self.avviso.as_ref().filter(|(_, q)| q.elapsed().as_secs_f32() < 2.5) {
                 let svanisce = (2.5 - quando.elapsed().as_secs_f32()).min(1.0);
                 tinta.SetColor(&colore(1.0, 0.78, 0.35, svanisce * tutto));
@@ -1153,7 +1163,7 @@ impl Stato {
                 testo(
                     &format!("{}     ·     {} {} {}", n.percorso, t("aperta", "opened"), aperture, t("volte", "times")),
                     &g.testo_info,
-                    D2D_RECT_F { left: 52.0 * s, top: self.h - 78.0 * s, right: self.l - 52.0 * s, bottom: self.h - 52.0 * s },
+                    D2D_RECT_F { left: 52.0 * st, top: self.h - 78.0 * st, right: self.l - 52.0 * st, bottom: self.h - 52.0 * st },
                 );
             }
             tinta.SetColor(&rgba(tx, 0.5 * tutto));
@@ -1169,7 +1179,7 @@ impl Stato {
                     t("chiudi", "close")
                 ),
                 &g.testo_info,
-                D2D_RECT_F { left: 52.0 * s, top: self.h - 48.0 * s, right: self.l - 52.0 * s, bottom: self.h - 22.0 * s },
+                D2D_RECT_F { left: 52.0 * st, top: self.h - 48.0 * st, right: self.l - 52.0 * st, bottom: self.h - 22.0 * st },
             );
 
             rt.EndDraw(None, None).is_ok()
@@ -1443,6 +1453,7 @@ pub fn avvia() -> windows::core::Result<()> {
                 l: 0.0,
                 h: 0.0,
                 s: 1.0,
+                st: 1.0,
             });
             windows::core::Result::Ok(())
         })?;

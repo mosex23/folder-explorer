@@ -17,8 +17,10 @@ pub struct Impostazioni {
     pub tasto: u32,
     /// testi in inglese
     pub inglese: bool,
-    /// grandezza di nodi e scritte, in percento (70-150)
+    /// grandezza dei nodi, in percento (70-200)
     pub scala: u32,
+    /// grandezza delle scritte, in percento (70-150)
+    pub scala_testo: u32,
     /// i nodi si muovono piano
     pub galleggia: bool,
     /// tipo di animazione (indice in diagramma::ANIMAZIONI)
@@ -50,6 +52,7 @@ impl Default for Impostazioni {
             tasto: 0x14,
             inglese: crate::testi::windows_in_inglese(),
             scala: 100,
+            scala_testo: 100,
             galleggia: true,
             animazione: 0,
             velocita: 1,
@@ -100,6 +103,7 @@ fn carica() -> Impostazioni {
 pub fn da_testo(testo: &str) -> Impostazioni {
     let mut i = Impostazioni::default();
     let (mut confermato, mut nuova, mut vecchia, mut dubbia) = (false, None, None, false);
+    let mut testo_scala = None;
     for riga in testo.lines() {
         let Some((k, v)) = riga.split_once('=') else { continue };
         let n = |predefinito: u32| v.trim().parse().unwrap_or(predefinito);
@@ -114,7 +118,8 @@ pub fn da_testo(testo: &str) -> Impostazioni {
                 }
             }
             "lingua" => i.inglese = v.trim() == "en",
-            "scala" => i.scala = n(100).clamp(70, 150),
+            "scala" => i.scala = n(100).clamp(70, 200),
+            "scala_testo" => testo_scala = Some(n(100).clamp(70, 150)),
             "galleggia" => i.galleggia = si(v),
             "animazione" => i.animazione = (n(0) as usize).min(crate::diagramma::ANIMAZIONI.len() - 1),
             "velocita" => i.velocita = (n(1) as usize).min(2),
@@ -147,6 +152,8 @@ pub fn da_testo(testo: &str) -> Impostazioni {
         i.dischi.clone_from(s);
     }
     i.configurato = confermato && scelta.is_some() && !dubbia;
+    // fino alla 0.1.4 una sola grandezza valeva per nodi e scritte
+    i.scala_testo = testo_scala.unwrap_or(i.scala.min(150));
     i
 }
 
@@ -154,13 +161,14 @@ pub fn da_testo(testo: &str) -> Impostazioni {
 pub fn in_testo(a: &Impostazioni) -> String {
     let sn = |b: bool| if b { "si" } else { "no" };
     format!(
-        "tema={}\ntrasparenza={}\nacrilico={}\ntasto={}\nlingua={}\nscala={}\ngalleggia={}\nanimazione={}\nvelocita={}\nintorno={}\nper_clic={}\nchiudi_dopo={}\nescludi={}\nradici={}\nconfigurato={}\nversioni={}\n",
+        "tema={}\ntrasparenza={}\nacrilico={}\ntasto={}\nlingua={}\nscala={}\nscala_testo={}\ngalleggia={}\nanimazione={}\nvelocita={}\nintorno={}\nper_clic={}\nchiudi_dopo={}\nescludi={}\nradici={}\nconfigurato={}\nversioni={}\n",
         a.tema,
         a.trasparenza,
         sn(a.acrilico),
         a.tasto,
         if a.inglese { "en" } else { "it" },
         a.scala,
+        a.scala_testo,
         sn(a.galleggia),
         a.animazione,
         a.velocita,
