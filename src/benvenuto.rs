@@ -68,6 +68,7 @@ fn crea() {
                 lpfnWndProc: Some(proc_benvenuto),
                 hInstance: ist.into(),
                 lpszClassName: w!("FolderExplorerBenvenuto"),
+                hIcon: crate::vassoio::icona_programma(),
                 hbrBackground: crate::vassoio::pennello_fondo(),
                 hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
                 ..Default::default()

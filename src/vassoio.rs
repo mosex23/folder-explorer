@@ -19,7 +19,7 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu, DestroyWindow,
-    GetCursorPos, GetDlgItem, GetSystemMetrics, GetWindowTextW, HICON, HMENU, ICONINFO, IDC_ARROW, LoadCursorW,
+    GetCursorPos, GetDlgItem, IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, SM_CXSMICON, SM_CYSMICON, GetSystemMetrics, GetWindowTextW, HICON, HMENU, ICONINFO, IDC_ARROW, LoadCursorW,
     MB_ICONINFORMATION, MB_OK, MF_SEPARATOR, MF_STRING, MessageBoxW, PostMessageW, PostQuitMessage, RegisterClassW,
     RegisterWindowMessageW, SM_CXSCREEN, SM_CYSCREEN, SW_SHOW, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
     SendMessageW, SetForegroundWindow, SetMenuDefaultItem, SetWindowPos, SetWindowTextW, ShowWindow, TPM_RETURNCMD,
@@ -930,6 +930,14 @@ unsafe extern "system" fn proc_opzioni(hwnd: HWND, msg: u32, wparam: WPARAM, lpa
     }
 }
 
+/// Icona del programma (risorsa numero 1 dell'exe), per le finestre.
+pub(crate) fn icona_programma() -> HICON {
+    unsafe {
+        let ist = GetModuleHandleW(None).ok().map(|m| m.into());
+        LoadIconW(ist, PCWSTR(1 as *const u16)).unwrap_or_default()
+    }
+}
+
 /// Crea l'icona vicino all'orologio (da chiamare nel thread che smista i messaggi).
 pub fn avvia() -> windows::core::Result<()> {
     unsafe {
@@ -939,8 +947,19 @@ pub fn avvia() -> windows::core::Result<()> {
         });
         let ist = GetModuleHandleW(None)?;
         modo_scuro_programma();
-        ICONA.with(|i| i.set(crea_icona().0 as isize));
-        let icona = HICON(ICONA.with(|i| i.get()) as *mut _);
+        // icona piccola per vicino all'orologio, dalla risorsa dell'exe (build.rs); se manca, disegnata qui
+        let piccola = LoadImageW(
+            Some(ist.into()),
+            PCWSTR(1 as *const u16),
+            IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMICON),
+            GetSystemMetrics(SM_CYSMICON),
+            LR_DEFAULTCOLOR,
+        )
+        .map(|h| HICON(h.0))
+        .unwrap_or_else(|_| crea_icona());
+        ICONA.with(|i| i.set(piccola.0 as isize));
+        let icona = icona_programma();
 
         RegisterClassW(&WNDCLASSW {
             lpfnWndProc: Some(proc_vassoio),
